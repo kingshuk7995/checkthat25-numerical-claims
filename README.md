@@ -1,0 +1,85 @@
+# Fact-Checking Numerical Claims (CheckThat! 2025 Task 3)
+
+## 1. Introduction
+Numerical and temporal claims (statistics, dates, intervals, and quantitative comparisons) are uniquely error-prone in fact-checking because small numeric shifts completely invert a claim's truth value. Our system builds an end-to-end, fully open-source Information Retrieval and Fact Verification pipeline over the 426,740-snippet QuanTemp English evidence corpus (`final_english_corpus.json`) to classify each claim as **True**, **False**, or **Conflicting**, optimizing **Macro-F1** across the three imbalanced classes.
+
+## 2. Method
+Our pipeline strictly ignores the `doc` field in all splits (preventing fact-checker article leakage) and uses a unified retriever across train, dev, and test so that every claim—including the 255 train, 154 dev, and 3,656 test claims without pre-retrieved evidence—receives consistent evidence.
+
+1. **Stage 1 — Number-Preserving BM25 + Reciprocal Rank Fusion (RRF)** (`src/retrieval.py`):
+   - Indexes all 426,740 snippets in `final_english_corpus.json` with `bm25s` (Lucene BM25, $k_1 = 1.5, b = 0.75$, English stopwords + Snowball stemming).
+   - Normalizes comma-formatted numbers (`40,000` $\rightarrow$ `40000`) while retaining decimals, percentages, and years.
+   - Retrieves top-50 passages for the full claim ($w = 2.0$) and top-20 passages for each decomposed sub-question ($w = 1.0$), fusing them via RRF ($k = 60$) into 30 candidates.
+2. **Stage 2 — Cross-Encoder Neural Reranking** (`src/retrieval.py`):
+   - Reranks the top-30 RRF candidates using `BAAI/bge-reranker-base` (`max_length=384`, `bf16`, `torch.compile`) and selects the top-$K$ ($K=5$) most probative snippets.
+3. **Verification Models**:
+   - **Classical IR + Numerical Baseline** (`src/features.py`, `src/train_baseline.py`): Extracts 33 numerical/temporal/IR features (scaled numeric match ratios across `million`/`billion`/`crore`/`lakh`, year overlap/mismatch, BM25/RRF/reranker score gaps, lexical overlap, refutation/hedging cues) stacked with 5-fold out-of-fold TF-IDF Logistic Regression probabilities into a class-balanced `LightGBM` classifier.
+   - **Neural Fact Verifier** (`src/train_verifier.py`): Fine-tunes `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli` (pre-trained on MNLI + FEVER + ANLI, with its 3-class NLI head aligned to `[True, False, Conflicting]`) on `Claim: ... [SEP] Evidence: [1] ... | ... | [5] ...` (`max_length=512`, claim-preserving truncation). Trained with inverse square-root class-weighted Cross-Entropy (`label_smoothing=0.05`), AdamW (`lr=2e-5`, cosine schedule, 10% warmup, weight decay `0.01`, effective batch size 32, 4 epochs), `bf16`, gradient checkpointing, and `torch.compile`.
+4. **Macro-F1 Calibration & Ensembling** (`src/postprocess.py`):
+   - Blends DeBERTa-v3 and LightGBM probabilities ($\alpha$ tuned on dev) and applies 5-fold CV-tuned per-class probability multipliers on dev to maximize Macro-F1 without overfitting thresholds.
+
+## 3. Results
+> Run the commands in **Section 5** on your GPU to populate the exact dev and test Macro-F1 numbers below.
+
+| System / Ablation | Dev Macro-F1 | Dev True F1 | Dev False F1 | Dev Conflicting F1 | Test Macro-F1 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Claim-only TF-IDF + LogReg (no retrieval) | _TBD_ | _TBD_ | _TBD_ | _TBD_ | — |
+| BM25 (claim-only) + Numerical Features + LightGBM | _TBD_ | _TBD_ | _TBD_ | _TBD_ | — |
+| RRF + Reranker + Numerical Features + LightGBM | _TBD_ | _TBD_ | _TBD_ | _TBD_ | — |
+| BM25 (claim-only) + DeBERTa-v3 Verifier | _TBD_ | _TBD_ | _TBD_ | _TBD_ | — |
+| RRF + Reranker + DeBERTa-v3 Verifier | _TBD_ | _TBD_ | _TBD_ | _TBD_ | — |
+| **Final: Ensemble + Dev Macro-F1 Thresholding** | **_TBD_** | **_TBD_** | **_TBD_** | **_TBD_** | **_TBD_** |
+
+*(Per-taxonomy breakdown across `statistical`, `temporal`, `interval`, and `comparison` is saved automatically to `artifacts/dev_eval_summary.json` during `--stage eval-dev`.)*
+
+## 4. Discussion
+This project directly applies core Information Retrieval principles covered in the course: inverted-index sparse retrieval with BM25 term-frequency saturation and document-length normalization; query decomposition and multi-query **Reciprocal Rank Fusion (RRF)** to handle multi-part numerical claims; a **two-stage retrieve-then-rerank** architecture pairing fast lexical recall with a high-precision cross-encoder reranker; and class-imbalance-aware evaluation using Macro-F1 and per-taxonomy error analysis.
+
+## 5. How to Run
+
+### Prerequisites
+- Python **3.12** and [`uv`](https://docs.astral.sh/uv/)
+- NVIDIA GPU (tested for **RTX 5060 8GB Blackwell** with PyTorch CUDA 12.8 `cu128`, `bf16`, gradient checkpointing, and `torch.compile`)
+- Dataset extracted under `data/English/`
+
+### Setup
+```powershell
+uv sync
+```
+
+### Run the Full Pipeline (End-to-End)
+```powershell
+# 1. Build BM25 index + RRF + Cross-Encoder Reranking (train, val, test)
+uv run python main.py --stage retrieve --retrieval-mode rrf_rerank
+
+# 2. Train classical baselines (claim-only + numerical/IR LightGBM)
+uv run python main.py --stage baseline --retrieval-mode rrf_rerank
+
+# 3. Fine-tune DeBERTa-v3 verifier (bf16 + gradient checkpointing + torch.compile)
+uv run python main.py --stage train --retrieval-mode rrf_rerank --top-k 5 --epochs 4 --batch-size 8 --grad-accum 4
+
+# 4. Tune blend & Macro-F1 multipliers on dev + generate dev_predictions.csv & taxonomy analysis
+uv run python main.py --stage eval-dev --retrieval-mode rrf_rerank
+
+# 5. Evaluate dev predictions with official scorer
+uv run python evaluate_t3.py --gold data/English/val_claims_quantemp.json --pred predictions/dev_predictions.csv
+
+# 6. Generate final test_predictions.csv and score once on test gold labels
+uv run python main.py --stage predict-test
+```
+
+### Run Ablations (Optional)
+```powershell
+# Claim-only BM25 ablation (without RRF or reranking)
+uv run python main.py --stage retrieve --retrieval-mode bm25_claim
+uv run python main.py --stage baseline --retrieval-mode bm25_claim
+uv run python main.py --stage train --retrieval-mode bm25_claim --top-k 5 --epochs 4
+uv run python evaluate_t3.py --gold data/English/val_claims_quantemp.json --pred predictions/dev_deberta_v3_base_mnli_fever_anli_bm25_claim_k5.csv
+```
+
+## 6. Team
+| Name | Roll Number | Contribution |
+| :--- | :--- | :--- |
+| _Member 1_ | _Roll No._ | Retrieval pipeline (BM25, RRF, cross-encoder reranking) |
+| _Member 2_ | _Roll No._ | Numerical feature engineering, baselines, and DeBERTa-v3 verifier |
+| _Member 3_ | _Roll No._ | Macro-F1 post-processing, ablations, error analysis, and documentation |
