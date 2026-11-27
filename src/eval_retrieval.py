@@ -1,0 +1,137 @@
+"""Offline Stage-1 vs Stage-2 retrieval diagnostics on the dev set.
+
+Uses `doc` from `val_claims_quantemp.json` strictly offline as a relevance oracle
+(never passed to any retrieval or verification model) to measure MRR@1, MRR@5,
+Hit@5, and exact claim-number recall before and after cross-encoder reranking.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from collections.abc import Callable
+from typing import Any
+
+import numpy as np
+
+from src.config import PATHS
+from src.features import extract_numbers
+from src.retrieval import load_retrieved, retrieval_cache_path
+
+_WORD_RE = re.compile(r"[a-z0-9]{3,}")
+
+
+def _tokens(text: str) -> set[str]:
+    return set(_WORD_RE.findall(str(text).lower()))
+
+
+def evaluate_ranking(
+    val_raw: list[dict[str, Any]],
+    evidences: list[list[dict[str, Any]]],
+    order_fn: Callable[[list[dict[str, Any]]], list[dict[str, Any]]],
+) -> dict[str, float]:
+    """Compute MRR@1, MRR@5, Hit@5, doc overlap, and exact claim-number recall."""
+    mrr1: list[float] = []
+    mrr5: list[float] = []
+    hit5: list[float] = []
+    doc_ov1: list[float] = []
+    num_rec1: list[float] = []
+    num_rec5: list[float] = []
+
+    for row, cand_list in zip(val_raw, evidences, strict=True):
+        ranked = order_fn(cand_list)
+        doc_toks = _tokens(row.get("doc", ""))
+        claim_toks = _tokens(row["claim"])
+        novel_doc = doc_toks - claim_toks
+
+        rels: list[int] = []
+        for cand in ranked[:10]:
+            ct = _tokens(cand["text"])
+            ov = len(ct & doc_toks) / max(len(ct), 1)
+            nov = len(ct & novel_doc) / max(len(ct - claim_toks), 1)
+            rels.append(1 if (ov >= 0.35 and nov >= 0.20) else 0)
+
+        top1_toks = _tokens(ranked[0]["text"])
+        doc_ov1.append(len(top1_toks & doc_toks) / max(len(top1_toks), 1))
+        mrr1.append(1.0 if rels[0] else 0.0)
+
+        rr5 = 0.0
+        for rank, rel in enumerate(rels[:5], start=1):
+            if rel:
+                rr5 = 1.0 / rank
+                break
+        mrr5.append(rr5)
+        hit5.append(1.0 if any(rels[:5]) else 0.0)
+
+        c_nums = extract_numbers(row["claim"])
+        if c_nums:
+            n1 = extract_numbers(ranked[0]["text"])
+            n5 = extract_numbers(" ".join(c["text"] for c in ranked[:5]))
+            num_rec1.append(
+                sum(
+                    1 for cn in c_nums if any(abs(cn - en) <= 1e-6 * max(1.0, abs(cn)) for en in n1)
+                )
+                / len(c_nums)
+            )
+            num_rec5.append(
+                sum(
+                    1 for cn in c_nums if any(abs(cn - en) <= 1e-6 * max(1.0, abs(cn)) for en in n5)
+                )
+                / len(c_nums)
+            )
+
+    return {
+        "mrr@1": round(float(np.mean(mrr1)), 4),
+        "mrr@5": round(float(np.mean(mrr5)), 4),
+        "hit@5": round(float(np.mean(hit5)), 4),
+        "top1_doc_overlap": round(float(np.mean(doc_ov1)), 4),
+        "num_recall@1": round(float(np.mean(num_rec1)), 4),
+        "num_recall@5": round(float(np.mean(num_rec5)), 4),
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Evaluate Stage-1 vs Stage-2 retrieval on dev.")
+    ap.add_argument("--retrieval-mode", default="rrf_rerank")
+    ap.add_argument("--out-json", default=str(PATHS.artifacts_dir / "retrieval_eval_dev.json"))
+    args = ap.parse_args()
+
+    with PATHS.val_claims.open("r", encoding="utf-8") as fh:
+        val_raw = json.load(fh)
+    evidences = load_retrieved(retrieval_cache_path("val", args.retrieval_mode))
+
+    stages: dict[str, Callable[[list[dict[str, Any]]], list[dict[str, Any]]]] = {
+        "stage1a_bm25": lambda cs: sorted(cs, key=lambda x: x["bm25_score"], reverse=True),
+        "stage1b_rrf": lambda cs: sorted(cs, key=lambda x: x["rrf_score"], reverse=True),
+    }
+    if evidences and evidences[0] and "prf_score" in evidences[0][0]:
+        stages["stage1c_rm3_prf"] = lambda cs: sorted(
+            cs, key=lambda x: x.get("prf_score", 0.0), reverse=True
+        )
+    if evidences and evidences[0] and "rerank_score" in evidences[0][0]:
+        stages["stage2_bge_reranker"] = lambda cs: sorted(
+            cs, key=lambda x: x.get("rerank_score", 0.0), reverse=True
+        )
+
+    results: dict[str, dict[str, float]] = {}
+    for name, fn in stages.items():
+        metrics = evaluate_ranking(val_raw, evidences, fn)
+        results[name] = metrics
+        print(
+            f"{name:22s} | MRR@1={metrics['mrr@1']:.4f} | MRR@5={metrics['mrr@5']:.4f} | "
+            f"Hit@5={metrics['hit@5']:.4f} | NumRec@1={metrics['num_recall@1']:.4f} | "
+            f"NumRec@5={metrics['num_recall@5']:.4f}"
+        )
+
+    out_path = (
+        PATHS.root / args.out_json
+        if not str(args.out_json).startswith(str(PATHS.root))
+        else PATHS.artifacts_dir / "retrieval_eval_dev.json"
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

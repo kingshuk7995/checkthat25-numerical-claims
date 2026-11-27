@@ -101,8 +101,10 @@ def stage_predict_test(run_scorer: bool = True) -> None:
     weights = np.asarray(locked["class_multipliers"], dtype=np.float64)
     test_preds = apply_class_multipliers(p_test, weights)
 
+    verdicts = [ID2LABEL[int(i)] for i in test_preds]
     out_csv = PATHS.root / "test_predictions.csv"
-    save_predictions_csv(out_csv, test_recs, [ID2LABEL[int(i)] for i in test_preds])
+    save_predictions_csv(out_csv, test_recs, verdicts)
+    save_predictions_csv(PATHS.public_preds_dir / "test_predictions.csv", test_recs, verdicts)
 
     if run_scorer and PATHS.test_gold.exists():
         logger.info("Running official scorer evaluate_t3.py on test_predictions.csv...")
@@ -130,7 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--retrieval-mode",
-        choices=["bm25_claim", "rrf", "rrf_rerank"],
+        choices=["bm25_claim", "rrf", "prf_rrf", "rrf_rerank", "prf_rrf_rerank"],
         default="rrf_rerank",
     )
     ap.add_argument("--reranker-model", default="BAAI/bge-reranker-base")

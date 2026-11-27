@@ -21,6 +21,105 @@ logger = logging.getLogger(__name__)
 # Normalize commas inside numbers ("40,000" -> "40000") so BM25 matches both formats.
 _NUM_COMMA_RE = re.compile(r"(?<=\d),(?=\d{3}\b)")
 _TOKEN_PATTERN = r"(?u)\b[a-zA-Z0-9][a-zA-Z0-9%\.\-]*\b"
+_PRF_TERM_RE = re.compile(r"\b[a-z0-9][a-z0-9%\.\-]{2,}\b")
+_PRF_STOPWORDS = frozenset(
+    {
+        "the",
+        "and",
+        "for",
+        "that",
+        "with",
+        "this",
+        "from",
+        "are",
+        "was",
+        "were",
+        "have",
+        "has",
+        "had",
+        "not",
+        "but",
+        "you",
+        "your",
+        "they",
+        "their",
+        "them",
+        "she",
+        "her",
+        "his",
+        "him",
+        "its",
+        "our",
+        "out",
+        "about",
+        "into",
+        "over",
+        "after",
+        "before",
+        "between",
+        "under",
+        "more",
+        "most",
+        "some",
+        "such",
+        "only",
+        "also",
+        "than",
+        "then",
+        "when",
+        "where",
+        "which",
+        "who",
+        "whom",
+        "what",
+        "why",
+        "how",
+        "all",
+        "any",
+        "both",
+        "each",
+        "few",
+        "other",
+        "can",
+        "will",
+        "just",
+        "should",
+        "could",
+        "would",
+        "may",
+        "might",
+        "been",
+        "being",
+        "does",
+        "did",
+        "doing",
+        "said",
+        "says",
+        "claim",
+        "claims",
+        "claimed",
+        "according",
+        "video",
+        "post",
+        "facebook",
+        "twitter",
+        "shared",
+        "image",
+        "photo",
+        "article",
+        "news",
+        "report",
+        "reported",
+        "http",
+        "https",
+        "www",
+        "com",
+        "org",
+        "html",
+        "pages",
+        "page",
+    }
+)
 
 
 def preprocess_for_bm25(text: str) -> str:
@@ -194,6 +293,164 @@ class BM25CorpusIndex:
 
         return fused_all
 
+    def _expand_query_rm3(
+        self,
+        claim: str,
+        fb_doc_indices: np.ndarray,
+        fb_scores: np.ndarray,
+        fb_terms: int = 10,
+    ) -> str:
+        """Compute RM3 relevance-model expansion terms from top-M pseudo-relevant docs."""
+        claim_clean = preprocess_for_bm25(claim)
+        claim_terms = set(_PRF_TERM_RE.findall(claim_clean))
+
+        scores = fb_scores.astype(np.float64)
+        scores = scores - np.max(scores)
+        doc_weights = np.exp(scores)
+        doc_weights /= max(float(doc_weights.sum()), 1e-12)
+
+        term_scores: dict[str, float] = {}
+        for d_idx, w_d in zip(fb_doc_indices, doc_weights, strict=True):
+            toks = _PRF_TERM_RE.findall(preprocess_for_bm25(self.texts[int(d_idx)]))
+            if not toks:
+                continue
+            inv_len = 1.0 / len(toks)
+            for tok in toks:
+                if tok in _PRF_STOPWORDS or tok in claim_terms:
+                    continue
+                term_scores[tok] = term_scores.get(tok, 0.0) + float(w_d) * inv_len
+
+        top_terms = [
+            t for t, _ in sorted(term_scores.items(), key=lambda kv: kv[1], reverse=True)[:fb_terms]
+        ]
+        if not top_terms:
+            return claim
+        return f"{claim} {' '.join(top_terms)}"
+
+    def retrieve_with_prf_rrf(
+        self,
+        records: list[ClaimRecord],
+        fb_docs: int = 5,
+        fb_terms: int = 10,
+        claim_k: int = 50,
+        prf_k: int = 50,
+        subq_k: int = 20,
+        out_k: int = 30,
+        rrf_k: float = 60.0,
+        claim_weight: float = 2.0,
+        prf_weight: float = 1.5,
+        subq_weight: float = 1.0,
+        batch_size: int = 512,
+    ) -> list[list[dict[str, Any]]]:
+        """Two-round RM3 Pseudo-Relevance Feedback + sub-question Reciprocal Rank Fusion."""
+        # Round 1: Initial claim-only BM25 retrieval
+        claim_res_list: list[np.ndarray] = []
+        claim_sc_list: list[np.ndarray] = []
+        for start in tqdm(
+            range(0, len(records), batch_size),
+            desc="BM25 Round-1 (claims)",
+            leave=False,
+        ):
+            batch = records[start : start + batch_size]
+            res, sc = self._query_batch([r.claim for r in batch], top_k=claim_k)
+            claim_res_list.append(res)
+            claim_sc_list.append(sc)
+        claim_res = np.vstack(claim_res_list)
+        claim_sc = np.vstack(claim_sc_list)
+
+        # Feedback step: build RM3-expanded queries from top-M Round-1 passages
+        expanded_queries = [
+            self._expand_query_rm3(
+                records[i].claim,
+                claim_res[i, :fb_docs],
+                claim_sc[i, :fb_docs],
+                fb_terms=fb_terms,
+            )
+            for i in range(len(records))
+        ]
+
+        # Round 2: Re-query corpus with RM3-expanded queries
+        prf_res_list: list[np.ndarray] = []
+        prf_sc_list: list[np.ndarray] = []
+        for start in tqdm(
+            range(0, len(expanded_queries), batch_size),
+            desc="BM25 Round-2 (RM3 PRF)",
+            leave=False,
+        ):
+            res, sc = self._query_batch(expanded_queries[start : start + batch_size], top_k=prf_k)
+            prf_res_list.append(res)
+            prf_sc_list.append(sc)
+        prf_res = np.vstack(prf_res_list)
+        prf_sc = np.vstack(prf_sc_list)
+
+        # Sub-question retrieval
+        flat_subqs: list[str] = []
+        subq_spans: list[tuple[int, int]] = []
+        for rec in records:
+            s = len(flat_subqs)
+            flat_subqs.extend(rec.sub_questions)
+            subq_spans.append((s, len(flat_subqs)))
+
+        subq_res = np.empty((0, subq_k), dtype=np.int64)
+        subq_sc = np.empty((0, subq_k), dtype=np.float32)
+        if flat_subqs:
+            sq_res_list: list[np.ndarray] = []
+            sq_sc_list: list[np.ndarray] = []
+            for start in tqdm(
+                range(0, len(flat_subqs), batch_size),
+                desc="BM25 (sub-questions)",
+                leave=False,
+            ):
+                res, sc = self._query_batch(flat_subqs[start : start + batch_size], top_k=subq_k)
+                sq_res_list.append(res)
+                sq_sc_list.append(sc)
+            subq_res = np.vstack(sq_res_list)
+            subq_sc = np.vstack(sq_sc_list)
+
+        # Fuse Round-1 claim + Round-2 RM3 PRF + sub-questions via RRF
+        fused_all: list[list[dict[str, Any]]] = []
+        for i in range(len(records)):
+            rrf_scores: dict[int, float] = {}
+            best_bm25: dict[int, float] = {}
+            best_prf: dict[int, float] = {}
+
+            for rank in range(claim_res.shape[1]):
+                d_idx = int(claim_res[i, rank])
+                b_sc = float(claim_sc[i, rank])
+                rrf_scores[d_idx] = rrf_scores.get(d_idx, 0.0) + claim_weight / (rrf_k + rank + 1)
+                best_bm25[d_idx] = max(best_bm25.get(d_idx, 0.0), b_sc)
+
+            for rank in range(prf_res.shape[1]):
+                d_idx = int(prf_res[i, rank])
+                p_sc = float(prf_sc[i, rank])
+                rrf_scores[d_idx] = rrf_scores.get(d_idx, 0.0) + prf_weight / (rrf_k + rank + 1)
+                best_prf[d_idx] = max(best_prf.get(d_idx, 0.0), p_sc)
+
+            s, e = subq_spans[i]
+            for sq_i in range(s, e):
+                for rank in range(subq_res.shape[1]):
+                    d_idx = int(subq_res[sq_i, rank])
+                    b_sc = float(subq_sc[sq_i, rank])
+                    rrf_scores[d_idx] = rrf_scores.get(d_idx, 0.0) + subq_weight / (
+                        rrf_k + rank + 1
+                    )
+                    best_bm25[d_idx] = max(best_bm25.get(d_idx, 0.0), b_sc)
+
+            top_docs = sorted(rrf_scores.items(), key=lambda kv: kv[1], reverse=True)[:out_k]
+            hits = [
+                {
+                    "doc_id": self.doc_ids[d_idx],
+                    "bm25_score": best_bm25.get(d_idx, 0.0),
+                    "prf_score": best_prf.get(d_idx, 0.0),
+                    "rrf_score": float(r_sc),
+                    "text": self.texts[d_idx],
+                }
+                for d_idx, r_sc in top_docs
+            ]
+            fused_all.append(hits)
+
+        return fused_all
+
 
 class CrossEncoderReranker:
     """Stage-2 neural cross-encoder reranker with bf16 + torch.compile on RTX 5060."""
@@ -340,7 +597,7 @@ def run_retrieval(
     index.build_or_load(force_rebuild=False)
 
     reranker: CrossEncoderReranker | None = None
-    if mode == "rrf_rerank":
+    if mode in ("rrf_rerank", "prf_rrf_rerank"):
         reranker = CrossEncoderReranker(
             model_name=reranker_model,
             batch_size=batch_size,
@@ -358,8 +615,14 @@ def run_retrieval(
             hits = index.retrieve_claim_only(records, top_k=keep_top_k)
         elif mode == "rrf":
             hits = index.retrieve_with_rrf(records, out_k=keep_top_k)
+        elif mode == "prf_rrf":
+            hits = index.retrieve_with_prf_rrf(records, out_k=keep_top_k)
         elif mode == "rrf_rerank":
             cands = index.retrieve_with_rrf(records, out_k=bm25_candidates)
+            assert reranker is not None
+            hits = reranker.rerank(records, cands, top_k=keep_top_k)
+        elif mode == "prf_rrf_rerank":
+            cands = index.retrieve_with_prf_rrf(records, out_k=bm25_candidates)
             assert reranker is not None
             hits = reranker.rerank(records, cands, top_k=keep_top_k)
         else:
