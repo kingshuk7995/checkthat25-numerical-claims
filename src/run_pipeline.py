@@ -136,7 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--reranker-model", default="BAAI/bge-reranker-base")
     ap.add_argument(
         "--verifier-model",
-        default="MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+        default="FacebookAI/roberta-base",
     )
     ap.add_argument("--top-k", type=int, default=5)
     ap.add_argument("--epochs", type=int, default=4)

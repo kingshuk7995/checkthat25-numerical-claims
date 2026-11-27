@@ -145,6 +145,7 @@ def maybe_compile_model(
     if not enabled:
         return model
 
+    import importlib.util
     import torch
 
     if not hasattr(torch, "compile"):
@@ -152,8 +153,21 @@ def maybe_compile_model(
         return model
 
     try:
-        compiled = torch.compile(model, mode=mode, dynamic=dynamic)
-        logger.info("Enabled torch.compile (mode=%s, dynamic=%s).", mode, dynamic)
+        import torch._dynamo as dynamo
+
+        dynamo.config.suppress_errors = True
+    except Exception:
+        pass
+
+    has_triton = importlib.util.find_spec("triton") is not None
+    backend = "inductor" if has_triton else "aot_eager"
+
+    try:
+        if backend == "inductor":
+            compiled = torch.compile(model, backend=backend, mode=mode, dynamic=dynamic)
+        else:
+            compiled = torch.compile(model, backend=backend, dynamic=dynamic)
+        logger.info("Enabled torch.compile (backend=%s, dynamic=%s).", backend, dynamic)
         return compiled
     except Exception as exc:
         logger.warning("torch.compile failed (%s); continuing in eager mode.", exc)

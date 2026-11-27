@@ -117,12 +117,12 @@ class TensorCoreCollator:
 
 @dataclass
 class VerifierConfig:
-    model_name: str = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
+    model_name: str = "FacebookAI/roberta-base"
     retrieval_mode: str = "rrf_rerank"
     top_k: int = 5
     max_length: int = 512
     epochs: int = 4
-    batch_size: int = 8  # Fits cleanly in 8GB VRAM with grad checkpointing + bf16
+    batch_size: int = 8  # ~3.5GB VRAM on RTX 5060 8GB (zero WDDM shared-RAM spilling)
     eval_batch_size: int = 32
     grad_accum_steps: int = 4  # Effective batch size = 32
     lr: float = 2e-5
@@ -131,6 +131,7 @@ class VerifierConfig:
     label_smoothing: float = 0.05
     class_weight_power: float = 0.5  # Inverse sqrt class weighting for Macro-F1
     max_grad_norm: float = 1.0
+    use_grad_checkpointing: bool = False
     use_compile: bool = True
     seed: int = 42
     run_tag: str | None = None
@@ -158,16 +159,17 @@ def _align_nli_head_if_applicable(model: nn.Module, orig_id2label: dict[int, str
         return
 
     classifier = getattr(model, "classifier", None)
-    if classifier is None or not hasattr(classifier, "weight"):
+    if classifier is None:
         return
-    if classifier.weight.shape[0] != 3:
+    proj = getattr(classifier, "out_proj", classifier)
+    if not hasattr(proj, "weight") or proj.weight.shape[0] != 3:
         return
 
     with torch.no_grad():
         idx = torch.tensor(perm, dtype=torch.long)
-        classifier.weight.copy_(classifier.weight[idx].clone())
-        if classifier.bias is not None:
-            classifier.bias.copy_(classifier.bias[idx].clone())
+        proj.weight.copy_(proj.weight[idx].clone())
+        if proj.bias is not None:
+            proj.bias.copy_(proj.bias[idx].clone())
     logger.info("Aligned NLI head rows %s -> [True, False, Conflicting].", perm)
 
 
@@ -267,10 +269,10 @@ def train_verifier(cfg: VerifierConfig) -> dict[str, Any]:
     )
     _align_nli_head_if_applicable(base_model, orig_id2label)
 
-    # Critical for 8GB VRAM with max_length=512
-    base_model.gradient_checkpointing_enable(
-        gradient_checkpointing_kwargs={"use_reentrant": False}
-    )
+    if cfg.use_grad_checkpointing:
+        base_model.gradient_checkpointing_enable(
+            gradient_checkpointing_kwargs={"use_reentrant": False}
+        )
     base_model.to(device)
 
     model = maybe_compile_model(
