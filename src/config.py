@@ -146,6 +146,7 @@ def maybe_compile_model(
         return model
 
     import importlib.util
+
     import torch
 
     if not hasattr(torch, "compile"):

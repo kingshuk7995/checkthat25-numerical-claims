@@ -162,9 +162,7 @@ def format_evaluation_summary(
 
     summary = {
         "macro_f1": round(macro, 4),
-        "per_class_f1": {
-            LABELS[i]: round(float(per_cls[i]), 4) for i in range(len(LABELS))
-        },
+        "per_class_f1": {LABELS[i]: round(float(per_cls[i]), 4) for i in range(len(LABELS))},
         "confusion_matrix": {"labels": LABELS, "matrix": cm},
         "taxonomy_breakdown": tax,
     }

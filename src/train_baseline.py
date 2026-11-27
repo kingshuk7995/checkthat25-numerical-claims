@@ -28,7 +28,7 @@ def _format_claim_evidence_text(
     top_k: int = 5,
 ) -> list[str]:
     texts: list[str] = []
-    for rec, evs in zip(records, evidences):
+    for rec, evs in zip(records, evidences, strict=False):
         ev_str = " ".join(e["text"] for e in evs[:top_k])
         texts.append(f"{rec.claim} [SEP] {ev_str}")
     return texts
@@ -46,9 +46,7 @@ def train_claim_only_baseline(seed: int = 42) -> dict[str, Any]:
     y_train = np.array([r.label_id for r in train_recs], dtype=np.int64)
     y_val = np.array([r.label_id for r in val_recs], dtype=np.int64)
 
-    vec_word = TfidfVectorizer(
-        ngram_range=(1, 2), max_features=60000, sublinear_tf=True, min_df=2
-    )
+    vec_word = TfidfVectorizer(ngram_range=(1, 2), max_features=60000, sublinear_tf=True, min_df=2)
     vec_char = TfidfVectorizer(
         analyzer="char_wb", ngram_range=(3, 5), max_features=60000, sublinear_tf=True, min_df=3
     )
@@ -61,9 +59,7 @@ def train_claim_only_baseline(seed: int = 42) -> dict[str, Any]:
     X_va = hstack([vec_word.transform(va_txt), vec_char.transform(va_txt)])
     X_te = hstack([vec_word.transform(te_txt), vec_char.transform(te_txt)])
 
-    clf = LogisticRegression(
-        C=1.5, class_weight="balanced", max_iter=1000, random_state=seed
-    )
+    clf = LogisticRegression(C=1.5, class_weight="balanced", max_iter=1000, random_state=seed)
     clf.fit(X_tr, y_train)
 
     val_probs = clf.predict_proba(X_va)
@@ -112,9 +108,7 @@ def train_ir_lgbm_baseline(
     va_txt = _format_claim_evidence_text(val_recs, va_ev, top_k=top_k)
     te_txt = _format_claim_evidence_text(test_recs, te_ev, top_k=top_k)
 
-    vec = TfidfVectorizer(
-        ngram_range=(1, 2), max_features=80000, sublinear_tf=True, min_df=2
-    )
+    vec = TfidfVectorizer(ngram_range=(1, 2), max_features=80000, sublinear_tf=True, min_df=2)
     X_tr_txt = vec.fit_transform(tr_txt)
     X_va_txt = vec.transform(va_txt)
     X_te_txt = vec.transform(te_txt)
@@ -125,9 +119,7 @@ def train_ir_lgbm_baseline(
     te_lr_probs = np.zeros((len(test_recs), len(LABELS)), dtype=np.float32)
 
     for tr_idx, hold_idx in skf.split(X_tr_txt, y_train):
-        lr = LogisticRegression(
-            C=1.5, class_weight="balanced", max_iter=1000, random_state=seed
-        )
+        lr = LogisticRegression(C=1.5, class_weight="balanced", max_iter=1000, random_state=seed)
         lr.fit(X_tr_txt[tr_idx], y_train[tr_idx])
         oof_probs[hold_idx] = lr.predict_proba(X_tr_txt[hold_idx])
         va_lr_probs += lr.predict_proba(X_va_txt) / skf.n_splits

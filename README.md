@@ -54,6 +54,7 @@ This project directly applies core Information Retrieval principles covered in t
 ### Setup
 ```powershell
 uv sync
+uv run pre-commit install
 uv run python scripts/fetch_data.py
 ```
 

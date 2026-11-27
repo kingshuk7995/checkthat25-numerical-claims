@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 from typing import Any
 
@@ -115,7 +116,7 @@ def _word_set(text: str) -> set[str]:
 
 def _bigrams(text: str) -> set[tuple[str, str]]:
     toks = _WORD_RE.findall(text.lower())
-    return set(zip(toks, toks[1:])) if len(toks) > 1 else set()
+    return set(itertools.pairwise(toks)) if len(toks) > 1 else set()
 
 
 def _cue_count(text_lower: str, cues: tuple[str, ...]) -> int:
@@ -130,7 +131,7 @@ def build_feature_matrix(
     """Compute a dense numerical + IR + lexical feature matrix (N, F)."""
     rows: list[list[float]] = []
 
-    for rec, ev_list in zip(records, evidences):
+    for rec, ev_list in zip(records, evidences, strict=False):
         top_evs = ev_list[:top_k]
         claim_l = rec.claim.lower()
         claim_words = _word_set(claim_l)

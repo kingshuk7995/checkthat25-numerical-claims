@@ -76,7 +76,9 @@ def test_postprocess_and_csv_schema() -> None:
     assert set(preds.tolist()).issubset({0, 1, 2})
 
     recs = [
-        ClaimRecord(index=i, claim=f"Claim {i}", taxonomy_label="temporal" if i % 2 == 0 else "statistical")
+        ClaimRecord(
+            index=i, claim=f"Claim {i}", taxonomy_label="temporal" if i % 2 == 0 else "statistical"
+        )
         for i in range(90)
     ]
     tax = taxonomy_error_analysis(recs, y, preds)

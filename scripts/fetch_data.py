@@ -71,7 +71,9 @@ def normalize_layout() -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Download CheckThat! 2025 Task 3 dataset from Google Drive.")
+    ap = argparse.ArgumentParser(
+        description="Download CheckThat! 2025 Task 3 dataset from Google Drive."
+    )
     ap.add_argument("--url", default=GDRIVE_FOLDER_URL, help="Google Drive folder URL.")
     ap.add_argument("--force", action="store_true", help="Re-download even if files already exist.")
     args = ap.parse_args()
@@ -99,7 +101,10 @@ def main() -> None:
         use_cookies=False,
     )
     if not downloaded:
-        print("Download returned no files. Check network access or Drive permissions.", file=sys.stderr)
+        print(
+            "Download returned no files. Check network access or Drive permissions.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     extract_any_zips(DATA_DIR)

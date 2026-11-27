@@ -9,11 +9,7 @@ LABELS = ["True", "False", "Conflicting"]
 
 def norm(x):
     x = str(x).strip()
-    return (
-        "Conflicting"
-        if x.lower() in {"conflicting", "half true/false"}
-        else x.capitalize()
-    )
+    return "Conflicting" if x.lower() in {"conflicting", "half true/false"} else x.capitalize()
 
 
 if __name__ == "__main__":

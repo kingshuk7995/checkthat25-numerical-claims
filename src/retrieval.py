@@ -152,9 +152,7 @@ class BM25CorpusIndex:
                 desc="BM25 (sub-questions)",
                 leave=False,
             ):
-                res, sc = self._query_batch(
-                    flat_subqs[start : start + batch_size], top_k=subq_k
-                )
+                res, sc = self._query_batch(flat_subqs[start : start + batch_size], top_k=subq_k)
                 sq_res_list.append(res)
                 sq_sc_list.append(sc)
             subq_res = np.vstack(sq_res_list)
@@ -169,9 +167,7 @@ class BM25CorpusIndex:
             for rank in range(claim_res.shape[1]):
                 d_idx = int(claim_res[i, rank])
                 b_sc = float(claim_sc[i, rank])
-                rrf_scores[d_idx] = rrf_scores.get(d_idx, 0.0) + claim_weight / (
-                    rrf_k + rank + 1
-                )
+                rrf_scores[d_idx] = rrf_scores.get(d_idx, 0.0) + claim_weight / (rrf_k + rank + 1)
                 best_bm25[d_idx] = max(best_bm25.get(d_idx, 0.0), b_sc)
 
             s, e = subq_spans[i]
@@ -184,9 +180,7 @@ class BM25CorpusIndex:
                     )
                     best_bm25[d_idx] = max(best_bm25.get(d_idx, 0.0), b_sc)
 
-            top_docs = sorted(
-                rrf_scores.items(), key=lambda kv: kv[1], reverse=True
-            )[:out_k]
+            top_docs = sorted(rrf_scores.items(), key=lambda kv: kv[1], reverse=True)[:out_k]
             hits = [
                 {
                     "doc_id": self.doc_ids[d_idx],
@@ -247,7 +241,7 @@ class CrossEncoderReranker:
         flat_docs: list[str] = []
         spans: list[tuple[int, int]] = []
 
-        for rec, cands in zip(records, candidates):
+        for rec, cands in zip(records, candidates, strict=False):
             s = len(flat_claims)
             for c in cands:
                 flat_claims.append(rec.claim)
@@ -281,9 +275,9 @@ class CrossEncoderReranker:
                 all_scores[start:end] = logits.float().cpu().numpy()
 
         reranked: list[list[dict[str, Any]]] = []
-        for cands, (s, e) in zip(candidates, spans):
+        for cands, (s, e) in zip(candidates, spans, strict=False):
             scored = []
-            for cand, r_score in zip(cands, all_scores[s:e]):
+            for cand, r_score in zip(cands, all_scores[s:e], strict=False):
                 item = dict(cand)
                 item["rerank_score"] = float(r_score)
                 scored.append(item)
@@ -304,7 +298,7 @@ def save_retrieved(
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as fh:
-        for rec, evs in zip(records, evidences):
+        for rec, evs in zip(records, evidences, strict=False):
             fh.write(
                 json.dumps(
                     {"index": rec.index, "claim": rec.claim, "evidences": evs},
