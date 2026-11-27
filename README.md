@@ -14,23 +14,32 @@ Our pipeline strictly ignores the `doc` field in all splits (preventing fact-che
    - Reranks the top-30 RRF candidates using `BAAI/bge-reranker-base` (`max_length=384`, `bf16`, `torch.compile`) and selects the top-$K$ ($K=5$) most probative snippets.
 3. **Verification Models**:
    - **Classical IR + Numerical Baseline** (`src/features.py`, `src/train_baseline.py`): Extracts 33 numerical/temporal/IR features (scaled numeric match ratios across `million`/`billion`/`crore`/`lakh`, year overlap/mismatch, BM25/RRF/reranker score gaps, lexical overlap, refutation/hedging cues) stacked with 5-fold out-of-fold TF-IDF Logistic Regression probabilities into a class-balanced `LightGBM` classifier.
-   - **Neural Fact Verifier** (`src/train_verifier.py`): Fine-tunes `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli` (pre-trained on MNLI + FEVER + ANLI, with its 3-class NLI head aligned to `[True, False, Conflicting]`) on `Claim: ... [SEP] Evidence: [1] ... | ... | [5] ...` (`max_length=512`, claim-preserving truncation). Trained with inverse square-root class-weighted Cross-Entropy (`label_smoothing=0.05`), AdamW (`lr=2e-5`, cosine schedule, 10% warmup, weight decay `0.01`, effective batch size 32, 4 epochs), `bf16`, gradient checkpointing, and `torch.compile`.
+   - **Neural Fact Verifier** (`src/train_verifier.py`): Fine-tunes `FacebookAI/roberta-base` on `Claim: ... [SEP] Evidence: [1] ... | ... | [5] ...` (`max_length=512`, claim-preserving truncation). Trained with inverse square-root class-weighted Cross-Entropy (`label_smoothing=0.05`), fused AdamW (`lr=2e-5`, cosine schedule, 10% warmup, weight decay `0.01`, `batch_size=8`, `grad_accum=4`, effective batch size 32, 4 epochs), `bf16` autocast, and `torch.compile`.
 4. **Macro-F1 Calibration & Ensembling** (`src/postprocess.py`):
-   - Blends DeBERTa-v3 and LightGBM probabilities ($\alpha$ tuned on dev) and applies 5-fold CV-tuned per-class probability multipliers on dev to maximize Macro-F1 without overfitting thresholds.
+   - Blends RoBERTa-base and LightGBM probabilities ($\alpha = 0.80$, tuned on dev) and applies 5-fold CV-tuned per-class probability multipliers (`True: 0.9457, False: 1.1072, Conflicting: 0.9471`) on dev to maximize Macro-F1 without overfitting thresholds.
 
 ## 3. Results
-> Run the commands in **Section 5** on your GPU to populate the exact dev and test Macro-F1 numbers below.
+
+### Ablation Study (Dev & Test Macro-F1)
 
 | System / Ablation | Dev Macro-F1 | Dev True F1 | Dev False F1 | Dev Conflicting F1 | Test Macro-F1 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| Claim-only TF-IDF + LogReg (no retrieval) | _TBD_ | _TBD_ | _TBD_ | _TBD_ | — |
-| BM25 (claim-only) + Numerical Features + LightGBM | _TBD_ | _TBD_ | _TBD_ | _TBD_ | — |
-| RRF + Reranker + Numerical Features + LightGBM | _TBD_ | _TBD_ | _TBD_ | _TBD_ | — |
-| BM25 (claim-only) + DeBERTa-v3 Verifier | _TBD_ | _TBD_ | _TBD_ | _TBD_ | — |
-| RRF + Reranker + DeBERTa-v3 Verifier | _TBD_ | _TBD_ | _TBD_ | _TBD_ | — |
-| **Final: Ensemble + Dev Macro-F1 Thresholding** | **_TBD_** | **_TBD_** | **_TBD_** | **_TBD_** | **_TBD_** |
+| Claim-only TF-IDF + LogReg (no retrieval) | 0.5325 | 0.4279 | 0.7596 | 0.4099 | — |
+| RRF + Reranker + Numerical Features + LightGBM | 0.5137 | 0.3978 | 0.7534 | 0.3899 | — |
+| RRF + Reranker + RoBERTa-base Verifier (raw) | 0.5877 | 0.5034 | 0.8043 | 0.4555 | — |
+| + Ensemble Blend with LightGBM ($\alpha = 0.80$) | 0.5943 | — | — | — | — |
+| **Final: Ensemble + Dev CV Macro-F1 Thresholding** | **0.5955** | **0.5127** | **0.8138** | **0.4599** | **0.5323** |
 
-*(Per-taxonomy breakdown across `statistical`, `temporal`, `interval`, and `comparison` is saved automatically to `artifacts/dev_eval_summary.json` during `--stage eval-dev`.)*
+*Final Test per-class F1 (`test_predictions.csv`, $N = 3,656$): **True** = `0.4850`, **False** = `0.7866`, **Conflicting** = `0.3253`, Accuracy = `65.51%`, **Macro-F1 = `0.5323`**.*
+
+### Dev Error Analysis by `taxonomy_label`
+
+| Taxonomy | Count | Macro-F1 | True F1 | False F1 | Conflicting F1 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `statistical` | 1,432 | 0.5982 | 0.5089 | 0.7837 | 0.5019 |
+| `temporal` | 844 | 0.5894 | 0.5070 | 0.8820 | 0.3791 |
+| `comparison` | 339 | 0.5777 | 0.5959 | 0.6634 | 0.4737 |
+| `interval` | 469 | 0.5105 | 0.4142 | 0.7857 | 0.3315 |
 
 ## 4. Discussion
 This project directly applies core Information Retrieval principles covered in the course: inverted-index sparse retrieval with BM25 term-frequency saturation and document-length normalization; query decomposition and multi-query **Reciprocal Rank Fusion (RRF)** to handle multi-part numerical claims; a **two-stage retrieve-then-rerank** architecture pairing fast lexical recall with a high-precision cross-encoder reranker; and class-imbalance-aware evaluation using Macro-F1 and per-taxonomy error analysis.
@@ -45,6 +54,7 @@ This project directly applies core Information Retrieval principles covered in t
 ### Setup
 ```powershell
 uv sync
+uv run python scripts/fetch_data.py
 ```
 
 ### Run the Full Pipeline (End-to-End)
