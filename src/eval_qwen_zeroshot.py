@@ -27,7 +27,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = (
+SYSTEM_PROMPT_V1 = (
     "You are an expert numerical fact-checker. Given a claim and web evidence snippets, "
     "classify the claim into exactly one verdict:\n"
     "- True: the evidence clearly supports the claim's numbers, dates, and facts.\n"
@@ -37,16 +37,75 @@ SYSTEM_PROMPT = (
     "Respond with a single word: True, False, or Conflicting."
 )
 
+SYSTEM_PROMPT_V2 = (
+    "You are a professional fact-checker verifying numerical and temporal claims against web "
+    "evidence snippets. Compare every number, date, unit, and comparison in the claim carefully "
+    "against the evidence and assign exactly one verdict:\n"
+    "- True: the core numerical/temporal claim is accurate and supported by the evidence.\n"
+    "- False: the core number, date, or assertion is wrong, fabricated, exaggerated, or debunked.\n"
+    "- Conflicting: the claim is Half True/False—partly accurate but missing key context, "
+    "cherry-picked, or combining a true statistic with a misleading conclusion.\n"
+    "Do NOT choose Conflicting merely because snippets are brief. Choose the single best verdict "
+    "and reply with only one word: True, False, or Conflicting."
+)
 
-def build_prompt(tokenizer: Any, claim: str, evidences: list[dict[str, Any]], top_k: int) -> str:
+FEW_SHOT_TURNS: list[dict[str, str]] = [
+    {
+        "role": "user",
+        "content": (
+            "Claim: In her budget speech, Nirmala Sitharaman claimed that the Government "
+            "distributed 35,000 crore LED bulbs in the country.\n\n"
+            "Evidence:\n"
+            "[1] conclusion: nirmala sitharaman didn't claim that govt distributed 35,000 crores "
+            "led bulbs. from the video of the speech it is clear that she said 35 crores.\n"
+            "[2] approximately 35 crore led bulbs have been distributed under ujala yojana.\n\n"
+            "Verdict:"
+        ),
+    },
+    {"role": "assistant", "content": "False"},
+    {
+        "role": "user",
+        "content": (
+            "Claim: Over 200 million doses of COVID-19 vaccine have been administered in the "
+            "United States as of April 2021.\n\n"
+            "Evidence:\n"
+            "[1] CDC data confirms the United States surpassed 200 million COVID-19 vaccine "
+            "doses administered in mid-April 2021.\n\n"
+            "Verdict:"
+        ),
+    },
+    {"role": "assistant", "content": "True"},
+    {
+        "role": "user",
+        "content": (
+            "Claim: Unemployment fell by 50% last year solely because of the new tax cut.\n\n"
+            "Evidence:\n"
+            "[1] Official labor statistics show unemployment dropped roughly 48% year-over-year, "
+            "but economists note the decline began before the tax cut and was driven by multiple "
+            "post-recession recovery factors.\n\n"
+            "Verdict:"
+        ),
+    },
+    {"role": "assistant", "content": "Conflicting"},
+]
+
+
+def build_prompt(
+    tokenizer: Any,
+    claim: str,
+    evidences: list[dict[str, Any]],
+    top_k: int,
+    prompt_style: str = "v2_fewshot",
+) -> str:
     ev_lines = "\n".join(
-        f"[{i + 1}] {e['text'].strip()[:320]}" for i, e in enumerate(evidences[:top_k])
+        f"[{i + 1}] {e['text'].strip()[:300]}" for i, e in enumerate(evidences[:top_k])
     )
     user_msg = f"Claim: {claim}\n\nEvidence:\n{ev_lines}\n\nVerdict:"
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": user_msg},
-    ]
+    sys_prompt = SYSTEM_PROMPT_V1 if prompt_style == "v1_zero" else SYSTEM_PROMPT_V2
+    messages: list[dict[str, str]] = [{"role": "system", "content": sys_prompt}]
+    if prompt_style == "v2_fewshot":
+        messages.extend(FEW_SHOT_TURNS)
+    messages.append({"role": "user", "content": user_msg})
     return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
 
 
@@ -70,8 +129,9 @@ def score_split(
     tokenizer: Any,
     split: SplitName,
     retrieval_mode: str = "rrf_rerank",
+    prompt_style: str = "v2_fewshot",
     top_k: int = 5,
-    max_length: int = 640,
+    max_length: int = 1024,
     batch_size: int = 4,
     device: torch.device | None = None,
     dtype: torch.dtype = torch.bfloat16,
@@ -81,7 +141,7 @@ def score_split(
     label_ids = _label_token_ids(tokenizer)
 
     prompts = [
-        build_prompt(tokenizer, rec.claim, evs, top_k=top_k)
+        build_prompt(tokenizer, rec.claim, evs, top_k=top_k, prompt_style=prompt_style)
         for rec, evs in zip(records, evidences, strict=True)
     ]
 
@@ -119,11 +179,18 @@ def score_split(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Zero-shot Qwen2.5 evaluation on CheckThat! Task 3.")
+    ap = argparse.ArgumentParser(
+        description="Zero-shot/few-shot Qwen evaluation on CheckThat! Task 3."
+    )
     ap.add_argument("--model", default="Qwen/Qwen2.5-3B-Instruct")
     ap.add_argument("--retrieval-mode", default="rrf_rerank")
+    ap.add_argument(
+        "--prompt-style",
+        choices=["v1_zero", "v2_clean", "v2_fewshot"],
+        default="v2_fewshot",
+    )
     ap.add_argument("--top-k", type=int, default=5)
-    ap.add_argument("--max-length", type=int, default=640)
+    ap.add_argument("--max-length", type=int, default=1024)
     ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--splits", nargs="+", default=["val"], choices=["train", "val", "test"])
     args = ap.parse_args()
@@ -141,7 +208,7 @@ def main() -> None:
     model.to(device)
 
     short_tag = args.model.split("/")[-1].lower().replace("-", "_").replace(".", "_")
-    tag = f"{short_tag}_zeroshot_{args.retrieval_mode}_k{args.top_k}"
+    tag = f"{short_tag}_{args.prompt_style}_{args.retrieval_mode}_k{args.top_k}"
 
     for split in args.splits:
         records, probs = score_split(
@@ -149,6 +216,7 @@ def main() -> None:
             tokenizer,
             split=split,
             retrieval_mode=args.retrieval_mode,
+            prompt_style=args.prompt_style,
             top_k=args.top_k,
             max_length=args.max_length,
             batch_size=args.batch_size,
