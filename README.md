@@ -101,7 +101,7 @@ uv run python evaluate_t3.py --gold data/English/val_claims_quantemp.json --pred
 uv run python main.py --stage predict-test
 ```
 
-### Run Ablations (Optional)
+### Run Ablations
 ```powershell
 # Claim-only BM25 ablation (without RRF or reranking)
 uv run python main.py --stage retrieve --retrieval-mode bm25_claim
@@ -109,10 +109,3 @@ uv run python main.py --stage baseline --retrieval-mode bm25_claim
 uv run python main.py --stage train --retrieval-mode bm25_claim --top-k 5 --epochs 4
 uv run python evaluate_t3.py --gold data/English/val_claims_quantemp.json --pred predictions/dev_deberta_v3_base_mnli_fever_anli_bm25_claim_k5.csv
 ```
-
-## 6. Team
-| Name | Roll Number | Contribution |
-| :--- | :--- | :--- |
-| _Member 1_ | _Roll No._ | Retrieval pipeline (BM25, RRF, cross-encoder reranking) |
-| _Member 2_ | _Roll No._ | Numerical feature engineering, baselines, and DeBERTa-v3 verifier |
-| _Member 3_ | _Roll No._ | Macro-F1 post-processing, ablations, error analysis, and documentation |
