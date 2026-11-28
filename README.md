@@ -65,14 +65,14 @@ Evaluated offline with `src/eval_retrieval.py` (using `doc` strictly as an offli
 | `interval` | 469 | 0.5625 | 0.5000 | 0.8311 | 0.3563 |
 
 ## 4. Discussion
-This project directly applies core Information Retrieval principles covered in the course: inverted-index sparse retrieval with BM25 term-frequency saturation and document-length normalization; query decomposition and multi-query **Reciprocal Rank Fusion (RRF)** to handle multi-part numerical claims; a **two-stage retrieve-then-rerank** architecture pairing fast lexical recall with a high-precision cross-encoder reranker; and class-imbalance-aware evaluation using Macro-F1 and per-taxonomy error analysis.
+This project directly applies core Information Retrieval principles covered in the course: inverted-index sparse retrieval with BM25 term-frequency saturation and document-length normalization; query decomposition and multi-query **Reciprocal Rank Fusion (RRF)** to handle multi-part numerical claims; **RM3 Pseudo-Relevance Feedback (PRF)** and empirical analysis of lexical query drift on numerical claims; a **two-stage retrieve-then-rerank** architecture pairing fast lexical recall with a high-precision cross-encoder reranker evaluated via MRR@1, MRR@5, Hit@5, and Exact Number Recall@K; and class-imbalance-aware verification using Macro-F1 and per-taxonomy error analysis.
 
 ## 5. How to Run
 
 ### Prerequisites
 - Python **3.12** and [`uv`](https://docs.astral.sh/uv/)
-- NVIDIA GPU (tested for **RTX 5060 8GB Blackwell** with PyTorch CUDA 12.8 `cu128`, `bf16`, gradient checkpointing, and `torch.compile`)
-- Dataset extracted under `data/English/`
+- NVIDIA GPU (tested on **RTX 5060 8GB Blackwell** with PyTorch CUDA 12.8 `cu128`, `bf16`, `triton-windows` / `triton` for `torch.compile(backend="inductor")`, and 4-bit NF4 `bitsandbytes`)
+- Dataset fetched under `data/English/`
 
 ### Setup
 ```powershell
@@ -81,32 +81,51 @@ uv run pre-commit install
 uv run python scripts/fetch_data.py
 ```
 
-### Run the Full Pipeline (End-to-End)
+### Reproduce the Full 5-Model Pipeline (End-to-End)
 ```powershell
-# 1. Build BM25 index + RRF + Cross-Encoder Reranking (train, val, test)
+# 1. Stage 1 & 2: Build BM25 index + sub-question RRF + BGE cross-encoder reranking (train, val, test)
 uv run python main.py --stage retrieve --retrieval-mode rrf_rerank
 
-# 2. Train classical baselines (claim-only + numerical/IR LightGBM)
+# 2. Train classical baselines (claim-only TF-IDF + 33-feature Numerical/IR LightGBM)
 uv run python main.py --stage baseline --retrieval-mode rrf_rerank
 
-# 3. Fine-tune DeBERTa-v3 verifier (bf16 + gradient checkpointing + torch.compile)
-uv run python main.py --stage train --retrieval-mode rrf_rerank --top-k 5 --epochs 4 --batch-size 8 --grad-accum 4
+# 3. Fine-tune RoBERTa-base (k=5, len=512, 4 epochs, bf16 + torch.compile)
+uv run python main.py --stage train --verifier-model FacebookAI/roberta-base --retrieval-mode rrf_rerank --top-k 5 --max-length 512 --epochs 4 --batch-size 8 --grad-accum 4 --lr 2e-5
 
-# 4. Tune blend & Macro-F1 multipliers on dev + generate dev_predictions.csv & taxonomy analysis
-uv run python main.py --stage eval-dev --retrieval-mode rrf_rerank
+# 4. Fine-tune NLI-pretrained RoBERTa-large-mnli (k=3, len=384, 3 epochs, inductor + grad checkpointing)
+uv run python main.py --stage train --verifier-model FacebookAI/roberta-large-mnli --retrieval-mode rrf_rerank --top-k 3 --max-length 384 --epochs 3 --batch-size 2 --grad-accum 16 --lr 1e-5 --grad-checkpointing
 
-# 5. Evaluate dev predictions with official scorer
+# 5. Train 4-bit NF4 QLoRA on Qwen2.5-3B-Instruct (k=3, len=448, 3 epochs)
+uv run python -m src.train_qlora --model Qwen/Qwen2.5-3B-Instruct --lora-r 16 --epochs 3 --batch-size 4 --grad-accum 8 --lr 2e-4 --top-k 3 --max-length 448
+
+# 6. Train 4-bit NF4 QLoRA on Qwen3-4B (k=5, len=576, 2 epochs)
+uv run python -m src.train_qlora --model Qwen/Qwen3-4B --lora-r 16 --epochs 2 --batch-size 2 --grad-accum 16 --lr 1.5e-4 --top-k 5 --max-length 576
+
+# 7. Fit dev-only 5-model ensemble, export predictions, and score once on test gold labels
+uv run python -m src.ensemble --predict-test
+
+# 8. Verify dev and test predictions directly with the official scorer
 uv run python evaluate_t3.py --gold data/English/val_claims_quantemp.json --pred predictions/dev_predictions.csv
-
-# 6. Generate final test_predictions.csv and score once on test gold labels
-uv run python main.py --stage predict-test
+uv run python evaluate_t3.py --gold data/English/english_test_gold_labels.json --pred test_predictions.csv
 ```
 
-### Run Ablations
+### Reproduce Research Ablations & Diagnostics
 ```powershell
-# Claim-only BM25 ablation (without RRF or reranking)
-uv run python main.py --stage retrieve --retrieval-mode bm25_claim
-uv run python main.py --stage baseline --retrieval-mode bm25_claim
-uv run python main.py --stage train --retrieval-mode bm25_claim --top-k 5 --epochs 4
-uv run python evaluate_t3.py --gold data/English/val_claims_quantemp.json --pred predictions/dev_deberta_v3_base_mnli_fever_anli_bm25_claim_k5.csv
+# Offline Stage-1 vs Stage-2 retrieval evaluation (MRR@1, MRR@5, Hit@5, Exact Num Recall@1/@5)
+uv run python -m src.eval_retrieval --retrieval-mode rrf_rerank
+
+# RM3 Pseudo-Relevance Feedback retrieval ablation
+uv run python main.py --stage retrieve --retrieval-mode prf_rrf
+uv run python -m src.eval_retrieval --retrieval-mode prf_rrf
+
+# Zero-shot & 3-shot hard-prompted Qwen2.5-3B-Instruct baselines
+uv run python -m src.eval_qwen_zeroshot --model Qwen/Qwen2.5-3B-Instruct --prompt-style v1_zero --splits val
+uv run python -m src.eval_qwen_zeroshot --model Qwen/Qwen2.5-3B-Instruct --prompt-style v2_fewshot --splits val
+
+# Soft-Prompting (20 virtual tokens, 0.0013% trainable params) on Qwen2.5-3B & Qwen3-4B
+uv run python -m src.train_soft_prompt --model Qwen/Qwen2.5-3B-Instruct --virtual-tokens 20 --epochs 3 --batch-size 4 --grad-accum 8 --lr 1e-2 --top-k 3 --max-length 448
+uv run python -m src.train_soft_prompt --model Qwen/Qwen3-4B --virtual-tokens 20 --epochs 2 --batch-size 4 --grad-accum 8 --lr 1e-2 --top-k 3 --max-length 448
+
+# Unit & smoke tests
+uv run python tests/test_smoke.py
 ```
