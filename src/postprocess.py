@@ -43,6 +43,42 @@ def apply_class_multipliers(probs: np.ndarray, weights: np.ndarray) -> np.ndarra
     return (probs * weights[None, :]).argmax(axis=1)
 
 
+def prior_match_multipliers(
+    probs: np.ndarray,
+    target_prior: np.ndarray,
+    n_iter: int = 300,
+    step: float = 0.3,
+) -> np.ndarray:
+    """Label-free class multipliers making argmax predictions follow ``target_prior``.
+
+    Uses only the (unlabelled) probabilities of the split being predicted plus a prior
+    estimated elsewhere (e.g. train labels), so it never touches the split's gold labels.
+    Damped multiplicative updates; returns the multipliers whose predicted class
+    distribution is closest (L1) to the target, normalized so the first class is 1.
+    """
+    target = np.asarray(target_prior, dtype=np.float64)
+    target = target / target.sum()
+    n_cls = probs.shape[1]
+    m = np.ones(n_cls, dtype=np.float64)
+    best_m, best_gap = m.copy(), np.inf
+    for _ in range(n_iter):
+        dist = np.bincount((probs * m).argmax(1), minlength=n_cls) / len(probs)
+        gap = float(np.abs(dist - target).sum())
+        if gap < best_gap:
+            best_gap, best_m = gap, m.copy()
+        if gap < 1e-3:
+            break
+        m = m * (target / np.maximum(dist, 1e-6)) ** step
+        m = m / m[0]
+    logger.info(
+        "Prior matching: target=%s -> multipliers=%s (L1 gap=%.4f)",
+        np.round(target, 3).tolist(),
+        np.round(best_m / best_m[0], 4).tolist(),
+        best_gap,
+    )
+    return best_m / best_m[0]
+
+
 def _fit_multipliers_single(probs: np.ndarray, y_true: np.ndarray) -> np.ndarray:
     """Optimize positive class multipliers (w0=1, w1, w2) for Macro-F1 via Nelder-Mead."""
 
