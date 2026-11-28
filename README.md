@@ -14,9 +14,11 @@ Our pipeline strictly ignores the `doc` field in all splits (preventing fact-che
    - Reranks the top-30 RRF candidates using `BAAI/bge-reranker-base` (`max_length=384`, `bf16`, `torch.compile`) and selects the top-$K$ ($K=5$) most probative snippets.
 3. **Verification Models**:
    - **Classical IR + Numerical Baseline** (`src/features.py`, `src/train_baseline.py`): Extracts 33 numerical/temporal/IR features (scaled numeric match ratios across `million`/`billion`/`crore`/`lakh`, year overlap/mismatch, BM25/RRF/reranker score gaps, lexical overlap, refutation/hedging cues) stacked with 5-fold out-of-fold TF-IDF Logistic Regression probabilities into a class-balanced `LightGBM` classifier.
-   - **Neural Fact Verifier** (`src/train_verifier.py`): Fine-tunes `FacebookAI/roberta-base` on `Claim: ... [SEP] Evidence: [1] ... | ... | [5] ...` (`max_length=512`, claim-preserving truncation). Trained with inverse square-root class-weighted Cross-Entropy (`label_smoothing=0.05`), fused AdamW (`lr=2e-5`, cosine schedule, 10% warmup, weight decay `0.01`, `batch_size=8`, `grad_accum=4`, effective batch size 32, 4 epochs), `bf16` autocast, and `torch.compile`.
-4. **Macro-F1 Calibration & Ensembling** (`src/postprocess.py`):
-   - Blends RoBERTa-base and LightGBM probabilities ($\alpha = 0.80$, tuned on dev) and applies 5-fold CV-tuned per-class probability multipliers (`True: 0.9457, False: 1.1072, Conflicting: 0.9471`) on dev to maximize Macro-F1 without overfitting thresholds.
+   - **Neural Fact Verifiers** (`src/train_verifier.py`, `src/train_soft_prompt.py`, `src/train_qlora.py`):
+     - **Encoder models**: Fine-tunes `FacebookAI/roberta-base` (`top_k=5`, `max_length=512`, 4 epochs) and NLI-pretrained `FacebookAI/roberta-large-mnli` (`top_k=3`, `max_length=384`, 3 epochs, NLI head aligned `[2, 0, 1]` $\rightarrow$ `[True, False, Conflicting]`, `torch.compile(backend="inductor")` via `triton-windows`).
+     - **Open-LLM Parameter-Efficient Adaptation (4-bit NF4 + `bf16` compute)**: Benchmarks zero-shot (`v1_zero`) and 3-shot (`v2_fewshot`) prompting, **Soft-Prompting** (`peft.PromptTuningConfig`, 20 virtual tokens = `0.0013%` params), and **4-bit QLoRA** (`r=16, alpha=32` across attention + MLP projections) on `Qwen/Qwen2.5-3B-Instruct` (`top_k=3, max_length=448`) and `Qwen/Qwen3-4B` (`top_k=5, max_length=576`).
+4. **Multi-Family Ensembling** (`src/ensemble.py`, `src/postprocess.py`):
+   - Combines all 5 diverse models (`roberta-large-mnli: 0.3105`, `Qwen3-4B QLoRA: 0.2572`, `Qwen2.5-3B QLoRA: 0.2564`, `LightGBM: 0.1393`, `roberta-base: 0.0365`) via dev-only simplex optimization, keeping unweighted argmax when 5-fold CV thresholding does not improve CV OOF Macro-F1.
 
 ## 3. Results
 
@@ -38,24 +40,28 @@ Evaluated offline with `src/eval_retrieval.py` (using `doc` strictly as an offli
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Zero-shot NLI (`roberta-large-mnli`, no fine-tuning) | 0.2303 | 0.0592 | 0.2794 | 0.3524 | — |
 | Majority-class baseline (always `False`) | 0.2453 | 0.0000 | 0.7358 | 0.0000 | — |
-| Zero-shot Open LLM (`Qwen2.5-3B-Instruct`, raw) | 0.3347 | 0.1500 | 0.4859 | 0.3683 | — |
-| Zero-shot Open LLM (`Qwen2.5-3B-Instruct`, CV-calibrated) | 0.3572 | 0.1615 | 0.5581 | 0.3522 | — |
+| Zero-shot Open LLM (`Qwen2.5-3B-Instruct`, `v1_zero`) | 0.3347 | 0.1500 | 0.4859 | 0.3683 | — |
+| Few-shot Open LLM (`Qwen2.5-3B-Instruct`, `v2_fewshot`) | 0.3439 | 0.0628 | 0.5829 | 0.3860 | — |
+| Soft-Prompting (`Qwen2.5-3B-Instruct`, 20 virtual tokens, 0.0013% params) | 0.4833 | 0.2700 | 0.7751 | 0.4048 | — |
+| RRF + Reranker + Numerical Features + LightGBM (33 features) | 0.5137 | 0.3978 | 0.7534 | 0.3899 | — |
 | Claim-only TF-IDF + LogReg (no retrieval) | 0.5325 | 0.4279 | 0.7596 | 0.4099 | — |
-| RRF + Reranker + Numerical Features + LightGBM | 0.5137 | 0.3978 | 0.7534 | 0.3899 | — |
-| RRF + Reranker + RoBERTa-base Verifier (raw) | 0.5877 | 0.5034 | 0.8043 | 0.4555 | — |
-| + Ensemble Blend with LightGBM ($\alpha = 0.80$) | 0.5943 | — | — | — | — |
-| **Final: Ensemble + Dev CV Macro-F1 Thresholding** | **0.5955** | **0.5127** | **0.8138** | **0.4599** | **0.5323** |
+| RRF + Reranker + `roberta-base` (`k=5, len=512`) | 0.5877 | 0.5034 | 0.8043 | 0.4555 | — |
+| RRF + Reranker + `Qwen3-4B` 4-bit QLoRA (`k=5, len=576`, 2 ep) | 0.5892 | 0.5029 | 0.8249 | 0.4399 | — |
+| RRF + Reranker + `roberta-large-mnli` (`k=3, len=384`, 3 ep, `inductor`) | 0.5934 | 0.5208 | 0.8115 | 0.4480 | — |
+| Earlier v1 Ensemble (`roberta-base` + LightGBM + CV thresholding) | 0.5955 | 0.5127 | 0.8138 | 0.4599 | 0.5323 |
+| RRF + Reranker + `Qwen2.5-3B-Instruct` 4-bit QLoRA (`k=3, len=448`, 3 ep) | 0.6004 | 0.5347 | 0.8118 | 0.4546 | — |
+| **Final: 5-Model Multi-Family Ensemble (`src/ensemble.py`)** | **0.6226** | **0.5613** | **0.8308** | **0.4758** | **0.5658** |
 
-*Final Test per-class F1 (`test_predictions.csv`, $N = 3,656$): **True** = `0.4850`, **False** = `0.7866`, **Conflicting** = `0.3253`, Accuracy = `65.51%`, **Macro-F1 = `0.5323`**.*
+*Final Test per-class F1 (`test_predictions.csv`, $N = 3,656$): **True** = `0.5712`, **False** = `0.8122`, **Conflicting** = `0.3140`, Accuracy = `69.45%`, **Macro-F1 = `0.5658`** (+3.35 pts over v1 baseline `0.5323`).*
 
-### Dev Error Analysis by `taxonomy_label`
+### Dev Error Analysis by `taxonomy_label` (Final 5-Model Ensemble)
 
 | Taxonomy | Count | Macro-F1 | True F1 | False F1 | Conflicting F1 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `statistical` | 1,432 | 0.5982 | 0.5089 | 0.7837 | 0.5019 |
-| `temporal` | 844 | 0.5894 | 0.5070 | 0.8820 | 0.3791 |
-| `comparison` | 339 | 0.5777 | 0.5959 | 0.6634 | 0.4737 |
-| `interval` | 469 | 0.5105 | 0.4142 | 0.7857 | 0.3315 |
+| `temporal` | 844 | 0.6291 | 0.6114 | 0.8990 | 0.3768 |
+| `comparison` | 339 | 0.6273 | 0.6473 | 0.6829 | 0.5517 |
+| `statistical` | 1,432 | 0.6043 | 0.5294 | 0.7868 | 0.4969 |
+| `interval` | 469 | 0.5625 | 0.5000 | 0.8311 | 0.3563 |
 
 ## 4. Discussion
 This project directly applies core Information Retrieval principles covered in the course: inverted-index sparse retrieval with BM25 term-frequency saturation and document-length normalization; query decomposition and multi-query **Reciprocal Rank Fusion (RRF)** to handle multi-part numerical claims; a **two-stage retrieve-then-rerank** architecture pairing fast lexical recall with a high-precision cross-encoder reranker; and class-imbalance-aware evaluation using Macro-F1 and per-taxonomy error analysis.

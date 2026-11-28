@@ -141,10 +141,16 @@ def build_parser() -> argparse.ArgumentParser:
         default="FacebookAI/roberta-base",
     )
     ap.add_argument("--top-k", type=int, default=5)
+    ap.add_argument("--max-length", type=int, default=512)
     ap.add_argument("--epochs", type=int, default=4)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--grad-accum", type=int, default=4)
     ap.add_argument("--lr", type=float, default=2e-5)
+    ap.add_argument(
+        "--grad-checkpointing",
+        action="store_true",
+        help="Enable gradient checkpointing (recommended for large models on 8GB VRAM).",
+    )
     ap.add_argument("--no-compile", action="store_true", help="Disable torch.compile.")
     ap.add_argument("--force", action="store_true", help="Recompute cached retrieval.")
     ap.add_argument("--seed", type=int, default=42)
@@ -159,10 +165,12 @@ def main(argv: list[str] | None = None) -> None:
         model_name=args.verifier_model,
         retrieval_mode=args.retrieval_mode,
         top_k=args.top_k,
+        max_length=args.max_length,
         epochs=args.epochs,
         batch_size=args.batch_size,
         grad_accum_steps=args.grad_accum,
         lr=args.lr,
+        use_grad_checkpointing=args.grad_checkpointing,
         use_compile=use_compile,
         seed=args.seed,
     )
