@@ -132,6 +132,7 @@ class SoftPromptConfig:
     warmup_ratio: float = 0.1
     label_smoothing: float = 0.05
     class_weight_power: float = 0.5
+    resume_adapter: str | None = None
     seed: int = 42
 
     @property
@@ -246,6 +247,20 @@ def train_soft_prompt(cfg: SoftPromptConfig) -> dict[str, Any]:
         tokenizer_name_or_path=cfg.model_name,
     )
     model = get_peft_model(base_model, peft_cfg)
+    if cfg.resume_adapter:
+        from safetensors.torch import load_file
+
+        resume_file = PATHS.root / cfg.resume_adapter / "adapter_model.safetensors"
+        if resume_file.exists():
+            state = load_file(str(resume_file))
+            for name, param in model.named_parameters():
+                if param.requires_grad:
+                    for k, v in state.items():
+                        if k.endswith("prompt_embeddings") or k in name:
+                            with torch.no_grad():
+                                param.copy_(v.to(param.device, dtype=param.dtype))
+                            logger.info("Resumed soft-prompt weights from %s", resume_file)
+                            break
     model.print_trainable_parameters()
 
     y_train = np.array([r.label_id for r in train_recs], dtype=np.int64)
@@ -375,6 +390,7 @@ def main() -> None:
     ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=1e-2)
+    ap.add_argument("--resume-adapter", default=None, help="Path to saved soft-prompt adapter dir.")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
@@ -388,6 +404,7 @@ def main() -> None:
         batch_size=args.batch_size,
         grad_accum_steps=args.grad_accum,
         lr=args.lr,
+        resume_adapter=args.resume_adapter,
         seed=args.seed,
     )
     train_soft_prompt(cfg)
