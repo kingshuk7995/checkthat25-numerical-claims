@@ -134,13 +134,16 @@ class VerifierConfig:
     use_compile: bool = True
     seed: int = 42
     run_tag: str | None = None
+    # Train on train + dev for a fixed number of epochs (no dev-based checkpoint selection).
+    full_data: bool = False
 
     @property
     def tag(self) -> str:
         if self.run_tag:
             return self.run_tag
         short_name = self.model_name.split("/")[-1].lower().replace("-", "_")
-        return f"{short_name}_{self.retrieval_mode}_k{self.top_k}"
+        suffix = "_full" if self.full_data else ""
+        return f"{short_name}_{self.retrieval_mode}_k{self.top_k}{suffix}"
 
 
 def _align_nli_head_if_applicable(model: nn.Module, orig_id2label: dict[int, str]) -> None:
@@ -221,6 +224,16 @@ def train_verifier(cfg: VerifierConfig) -> dict[str, Any]:
     tr_ev = load_retrieved(retrieval_cache_path("train", cfg.retrieval_mode))
     va_ev = load_retrieved(retrieval_cache_path("val", cfg.retrieval_mode))
     te_ev = load_retrieved(retrieval_cache_path("test", cfg.retrieval_mode))
+
+    if cfg.full_data:
+        train_recs = train_recs + val_recs
+        tr_ev = tr_ev + va_ev
+        logger.info(
+            "Full-data mode: training on train + dev (%d claims) for a fixed %d epochs; "
+            "dev is no longer held out, so no dev scores are reported.",
+            len(train_recs),
+            cfg.epochs,
+        )
 
     tokenizer = AutoTokenizer.from_pretrained(cfg.model_name)
     collator = TensorCoreCollator(tokenizer, pad_to_multiple_of=8)
@@ -354,6 +367,10 @@ def train_verifier(cfg: VerifierConfig) -> dict[str, Any]:
                 optimizer.zero_grad(set_to_none=True)
 
         avg_loss = running_loss / max(len(tr_loader), 1)
+        if cfg.full_data:
+            logger.info("Epoch %d/%d | train_loss=%.4f", epoch, cfg.epochs, avg_loss)
+            continue
+
         val_probs = predict_probs(model, va_loader, device, dtype)
         val_preds = val_probs.argmax(axis=1)
         val_f1 = float(f1_score(y_val, val_preds, average="macro"))
@@ -375,6 +392,14 @@ def train_verifier(cfg: VerifierConfig) -> dict[str, Any]:
             base_model.save_pretrained(ckpt_dir)
             tokenizer.save_pretrained(ckpt_dir)
             logger.info("Saved new best checkpoint to %s (dev_macro_f1=%.4f)", ckpt_dir, best_f1)
+
+    if cfg.full_data:
+        base_model.save_pretrained(ckpt_dir)
+        tokenizer.save_pretrained(ckpt_dir)
+        logger.info("Saved final full-data checkpoint to %s", ckpt_dir)
+        test_probs = predict_probs(model, te_loader, device, dtype)
+        np.save(PATHS.preds_dir / f"{cfg.tag}_test_probs.npy", test_probs)
+        return {"name": cfg.tag, "checkpoint": str(ckpt_dir), "full_data": True}
 
     # Reload best weights for test probability generation
     best_model = AutoModelForSequenceClassification.from_pretrained(ckpt_dir)

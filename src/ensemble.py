@@ -177,6 +177,79 @@ def _dist(preds: np.ndarray) -> dict[str, float]:
     return {LABELS[i]: round(float(frac[i]), 4) for i in range(3)}
 
 
+def _run_scorer(pred_path: Any) -> None:
+    if PATHS.test_gold.exists():
+        subprocess.run(
+            [
+                sys.executable,
+                str(PATHS.root / "evaluate_t3.py"),
+                "--gold",
+                str(PATHS.test_gold),
+                "--pred",
+                str(pred_path),
+            ],
+            check=True,
+        )
+
+
+def run_full(prior_match: bool) -> None:
+    """Apply the dev-locked blend recipe to models retrained on train + dev.
+
+    Nothing is re-tuned: the blend method and weights come from
+    ``locked_ensemble_config.json`` (written by a normal dev run), because dev is no longer
+    held out once it is part of training. Each model uses ``<tag>_full_test_probs.npy``
+    when available and falls back to the train-only ``<tag>_test_probs.npy`` otherwise.
+    """
+    locked_path = PATHS.artifacts_dir / "locked_ensemble_config.json"
+    assert locked_path.exists(), "Run a normal dev ensemble first to lock the blend recipe."
+    locked = json.loads(locked_path.read_text(encoding="utf-8"))
+
+    test_list: list[np.ndarray] = []
+    sources: dict[str, str] = {}
+    for tag in locked["models"]:
+        full_p = PATHS.preds_dir / f"{tag}_full_test_probs.npy"
+        base_p = PATHS.preds_dir / f"{tag}_test_probs.npy"
+        if full_p.exists():
+            test_list.append(np.load(full_p))
+            sources[tag] = "train+dev"
+        else:
+            logger.warning("No full-data probs for %s; falling back to train-only model.", tag)
+            test_list.append(np.load(base_p))
+            sources[tag] = "train-only"
+    for tag, src in sources.items():
+        logger.info("Component %-46s | %s", tag, src)
+
+    test_blend = combine(test_list, np.asarray(locked["ensemble_weights"]), locked["blend_space"])
+    if prior_match:
+        y_all = np.array(
+            [r.label_id for split in ("train", "val") for r in load_claims(split)], dtype=np.int64
+        )
+        prior = np.bincount(y_all, minlength=3) / len(y_all)
+        cls_w = prior_match_multipliers(test_blend, prior)
+    else:
+        cls_w = np.asarray(locked["class_multipliers"], dtype=np.float64)
+    test_preds = apply_class_multipliers(test_blend, cls_w)
+    logger.info("Test predicted class distribution: %s", _dist(test_preds))
+
+    out_path = PATHS.root / "test_predictions.csv"
+    test_recs = load_claims("test")
+    verdicts = [ID2LABEL[int(i)] for i in test_preds]
+    save_predictions_csv(out_path, test_recs, verdicts)
+    save_predictions_csv(PATHS.public_preds_dir / "test_predictions.csv", test_recs, verdicts)
+    full_cfg = {
+        "blend": locked["blend"],
+        "ensemble_weights": locked["ensemble_weights"],
+        "sources": sources,
+        "prior_match": prior_match,
+        "test_class_multipliers": [float(w) for w in cls_w],
+        "test_pred_distribution": _dist(test_preds),
+    }
+    (PATHS.artifacts_dir / "locked_ensemble_full_config.json").write_text(
+        json.dumps(full_cfg, indent=2), encoding="utf-8"
+    )
+    _run_scorer(out_path)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Multi-family ensemble evaluation & test export.")
     ap.add_argument("--models", nargs="+", default=DEFAULT_MODELS)
@@ -194,9 +267,17 @@ def main() -> None:
     ap.add_argument(
         "--predict-test", action="store_true", help="Write test_predictions.csv & score."
     )
+    ap.add_argument(
+        "--full",
+        action="store_true",
+        help="Apply the locked dev recipe to train+dev models; writes test_predictions.csv.",
+    )
     args = ap.parse_args()
 
     PATHS.ensure_dirs()
+    if args.full:
+        run_full(args.prior_match)
+        return
     val_recs = load_claims("val")
     y_val = np.array([r.label_id for r in val_recs], dtype=np.int64)
     y_train = np.array([r.label_id for r in load_claims("train")], dtype=np.int64)
@@ -288,18 +369,8 @@ def main() -> None:
         json.dumps(locked, indent=2), encoding="utf-8"
     )
 
-    if args.predict_test and PATHS.test_gold.exists():
-        subprocess.run(
-            [
-                sys.executable,
-                str(PATHS.root / "evaluate_t3.py"),
-                "--gold",
-                str(PATHS.test_gold),
-                "--pred",
-                str(out_root),
-            ],
-            check=True,
-        )
+    if args.predict_test:
+        _run_scorer(out_root)
 
 
 if __name__ == "__main__":

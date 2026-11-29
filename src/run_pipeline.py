@@ -154,6 +154,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--no-compile", action="store_true", help="Disable torch.compile.")
     ap.add_argument("--force", action="store_true", help="Recompute cached retrieval.")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument(
+        "--full-data",
+        action="store_true",
+        help="train/baseline: also train on dev for a fixed --epochs (saves *_full test probs).",
+    )
     return ap
 
 
@@ -173,6 +178,7 @@ def main(argv: list[str] | None = None) -> None:
         use_grad_checkpointing=args.grad_checkpointing,
         use_compile=use_compile,
         seed=args.seed,
+        full_data=args.full_data,
     )
 
     if args.stage in ("retrieve", "all"):
@@ -189,6 +195,7 @@ def main(argv: list[str] | None = None) -> None:
             retrieval_mode=args.retrieval_mode,
             top_k=args.top_k,
             seed=args.seed,
+            full_data=args.full_data,
         )
 
     if args.stage in ("train", "all"):

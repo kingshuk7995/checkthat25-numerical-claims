@@ -21,6 +21,9 @@ Our pipeline strictly ignores the `doc` field in all splits (preventing fact-che
    - Combines all 5 models (Qwen3-4B QLoRA, Qwen2.5-3B QLoRA, `roberta-large-mnli`, `roberta-base`, LightGBM). The blend is **selected by 5-fold cross-validation on dev**: each candidate (equal arithmetic mean, equal geometric mean, simplex-optimized weights in probability space, simplex-optimized weights in log space) is fitted on 4 folds and scored on the held-out fold. The **equal-weight geometric mean** wins (CV OOF Macro-F1 `0.6148` vs. `0.6112` arithmetic mean, `0.6111` optimized weights, `0.6098` optimized log-space weights). Dev-optimized weights did not generalize: they scored `0.6226` in-sample but only `0.6111` out-of-fold.
    - Per-class probability multipliers are tuned on dev with 5-fold CV and kept only if they raise the CV OOF Macro-F1 (`0.6148` → `0.6175`, kept).
    - **Label-free prior matching on test** (`--prior-match`): every component under-predicts `Conflicting` on test (8–14% of predictions vs. 18.2% gold, compared with ~21% on dev). The test class thresholds are therefore rescaled so the predicted class mix follows the **train** label prior (18.4% / 58.1% / 23.6%). This uses the unlabelled test inputs but never test (or dev) labels. On dev, where there is no such shift, the same adjustment is neutral to slightly negative (`0.6148` → `0.6120`), so its gain is specific to the test distribution shift.
+5. **Final retraining on train + dev** (`--full-data` in `main.py --stage train/baseline` and `src/train_qlora.py`; `src/ensemble.py --full`):
+   - Once every choice above is frozen on dev, all 5 members are retrained on train + dev (9,935 + 3,084 = 13,019 claims) with the same hyperparameters, for the same fixed epoch count as their dev runs. The last epoch is kept, because there is no held-out set left for checkpoint selection. LightGBM reuses the 279 boosting rounds found by dev early stopping.
+   - `src/ensemble.py --full` reapplies the dev-locked blend (equal-weight geometric mean) without re-tuning anything, and prior matching targets the train + dev label mix. No dev scores exist for these models, because dev is part of their training data.
 
 ## 3. Results
 
@@ -55,14 +58,29 @@ Evaluated offline with `src/eval_retrieval.py` (using `doc` strictly as an offli
 | RRF + Reranker + `Qwen2.5-3B-Instruct` 4-bit QLoRA (`k=3, len=448`, 3 ep) | 0.6004 | 0.5347 | 0.8118 | 0.4546 | — |
 | 5-Model Ensemble, dev-optimized simplex weights (previous) | 0.6226 † | 0.5613 | 0.8308 | 0.4758 | 0.5658 |
 | 5-Model Ensemble, CV-selected geometric mean + CV class multipliers | 0.6155 ‡ | 0.5466 | 0.8185 | 0.4812 | 0.5840 |
-| **Final: geometric-mean ensemble + label-free test prior matching (`src/ensemble.py --prior-match`)** | **0.6155 ‡** | **0.5466** | **0.8185** | **0.4812** | **0.5873** |
+| Geometric-mean ensemble + label-free test prior matching (`src/ensemble.py --prior-match`) | 0.6155 ‡ | 0.5466 | 0.8185 | 0.4812 | 0.5873 |
+| Same recipe, all 5 members retrained on train + dev, no prior matching (`--full`) | — § | — | — | — | 0.5931 |
+| **Final: all 5 members retrained on train + dev + prior matching (`src/ensemble.py --full --prior-match`)** | **— §** | — | — | — | **0.6004** |
 
 † In-sample: weights were fitted and scored on the same dev set. Its honest 5-fold CV OOF score is `0.6111`.
-‡ The blend was chosen by 5-fold CV OOF Macro-F1 (`0.6148`); `0.6155` is the full-dev score after the CV-validated class multipliers. Prior matching is applied to test only, so the dev predictions in the last two rows are identical.
+‡ The blend was chosen by 5-fold CV OOF Macro-F1 (`0.6148`); `0.6155` is the full-dev score after the CV-validated class multipliers. Prior matching is applied to test only, so the dev predictions of the two train-only geometric-mean rows are identical.
+§ Not measurable: dev is part of these models' training data. The blend recipe was locked on dev beforehand by the train-only runs.
 
-*Final Test per-class F1 (`test_predictions.csv`, $N = 3,656$): **True** = `0.5667`, **False** = `0.7859`, **Conflicting** = `0.4092`, Accuracy = `66.58%`, **Macro-F1 = `0.5873`** (+2.15 pts over the previous ensemble's `0.5658`, +5.50 pts over v1 baseline `0.5323`). Most of the gain comes from `Conflicting` (F1 `0.3140` → `0.4092`; predicted `Conflicting` share `10.1%` → `23.6%` vs. `18.2%` gold), at the cost of some `False` F1 (`0.8122` → `0.7859`).*
+*Final Test per-class F1 (`test_predictions.csv`, $N = 3,656$): **True** = `0.5749`, **False** = `0.7930`, **Conflicting** = `0.4334`, Accuracy = `67.70%`, **Macro-F1 = `0.6004`**. That is +1.31 pts from retraining on train + dev, +3.46 pts over the earlier dev-weighted ensemble (`0.5658`), and +6.81 pts over the v1 baseline (`0.5323`).*
 
-### Dev Error Analysis by `taxonomy_label` (Final 5-Model Ensemble)
+#### Effect of Retraining on Train + Dev (Test Macro-F1, single models, argmax)
+
+| Model | Train only | Train + dev | Δ |
+| :--- | :---: | :---: | :---: |
+| `Qwen3-4B` 4-bit QLoRA (2 ep) | 0.5538 | 0.5544 | +0.06 |
+| `Qwen2.5-3B-Instruct` 4-bit QLoRA (3 ep) | 0.5511 | 0.5445 | −0.66 |
+| `roberta-large-mnli` (3 ep) | 0.5306 | 0.5491 | +1.85 |
+| `roberta-base` (4 ep) | 0.5339 | 0.5491 | +1.52 |
+| LightGBM (279 rounds) | 0.4788 | 0.4858 | +0.70 |
+
+*The encoders and LightGBM gain the most. Qwen2.5-3B's train loss falls sharply in its third epoch (`0.69` → `0.38`) on the larger set, which suggests 3 fixed epochs overfit slightly once dev is added. It was still kept as train + dev, per the rule fixed before scoring, rather than chosen per model by test results.*
+
+### Dev Error Analysis by `taxonomy_label` (Train-Only Geometric-Mean Ensemble; the train + dev models cannot be scored on dev)
 
 | Taxonomy | Count | Macro-F1 | True F1 | False F1 | Conflicting F1 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -111,6 +129,15 @@ uv run python -m src.train_qlora --model Qwen/Qwen3-4B --lora-r 16 --epochs 2 --
 # 7. Select the 5-model blend by 5-fold CV on dev, apply label-free test prior matching,
 #    export predictions, and score once on test gold labels (drop --prior-match for the 0.5840 variant)
 uv run python -m src.ensemble --predict-test --prior-match
+
+# 7b. Final system: retrain all 5 members on train + dev with the same settings (fixed epochs),
+#     then reapply the dev-locked blend + prior matching (writes the final test_predictions.csv)
+uv run python main.py --stage baseline --retrieval-mode rrf_rerank --full-data
+uv run python main.py --stage train --verifier-model FacebookAI/roberta-base --retrieval-mode rrf_rerank --top-k 5 --max-length 512 --epochs 4 --batch-size 8 --grad-accum 4 --lr 2e-5 --full-data
+uv run python main.py --stage train --verifier-model FacebookAI/roberta-large-mnli --retrieval-mode rrf_rerank --top-k 3 --max-length 384 --epochs 3 --batch-size 2 --grad-accum 16 --lr 1e-5 --grad-checkpointing --full-data
+uv run python -m src.train_qlora --model Qwen/Qwen2.5-3B-Instruct --lora-r 16 --epochs 3 --batch-size 4 --grad-accum 8 --lr 2e-4 --top-k 3 --max-length 448 --full-data
+uv run python -m src.train_qlora --model Qwen/Qwen3-4B --lora-r 16 --epochs 2 --batch-size 2 --grad-accum 16 --lr 1.5e-4 --top-k 5 --max-length 576 --full-data
+uv run python -m src.ensemble --full --prior-match
 
 # 8. Verify dev and test predictions directly with the official scorer
 uv run python evaluate_t3.py --gold data/English/val_claims_quantemp.json --pred predictions/dev_predictions.csv

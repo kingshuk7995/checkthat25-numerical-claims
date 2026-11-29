@@ -65,11 +65,14 @@ class QLoRAConfig:
     label_smoothing: float = 0.05
     class_weight_power: float = 0.5
     seed: int = 42
+    # Train on train + dev for a fixed number of epochs (no dev-based checkpoint selection).
+    full_data: bool = False
 
     @property
     def tag(self) -> str:
         short = self.model_name.split("/")[-1].lower().replace("-", "_").replace(".", "_")
-        return f"{short}_qlora_r{self.lora_r}_{self.retrieval_mode}_k{self.top_k}"
+        suffix = "_full" if self.full_data else ""
+        return f"{short}_qlora_r{self.lora_r}_{self.retrieval_mode}_k{self.top_k}{suffix}"
 
 
 def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
@@ -84,6 +87,16 @@ def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
     tr_ev = load_retrieved(retrieval_cache_path("train", cfg.retrieval_mode))
     va_ev = load_retrieved(retrieval_cache_path("val", cfg.retrieval_mode))
     te_ev = load_retrieved(retrieval_cache_path("test", cfg.retrieval_mode))
+
+    if cfg.full_data:
+        train_recs = train_recs + val_recs
+        tr_ev = tr_ev + va_ev
+        logger.info(
+            "Full-data mode: training on train + dev (%d claims) for a fixed %d epochs; "
+            "dev is no longer held out, so no dev scores are reported.",
+            len(train_recs),
+            cfg.epochs,
+        )
 
     tokenizer = AutoTokenizer.from_pretrained(cfg.model_name)
     if tokenizer.pad_token_id is None:
@@ -211,6 +224,10 @@ def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
                 optimizer.zero_grad(set_to_none=True)
 
         avg_loss = running_loss / max(len(tr_loader), 1)
+        if cfg.full_data:
+            logger.info("Epoch %d/%d | train_loss=%.4f", epoch, cfg.epochs, avg_loss)
+            continue
+
         val_probs = predict_probs(model, va_loader, label_ids, device, dtype)
         val_preds = val_probs.argmax(axis=1)
         val_f1 = float(f1_score(y_val, val_preds, average="macro"))
@@ -230,6 +247,13 @@ def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
             best_val_probs = val_probs
             model.save_pretrained(ckpt_dir)
             logger.info("Saved new best QLoRA adapter to %s (dev_macro_f1=%.4f)", ckpt_dir, best_f1)
+
+    if cfg.full_data:
+        model.save_pretrained(ckpt_dir)
+        logger.info("Saved final full-data QLoRA adapter to %s", ckpt_dir)
+        test_probs = predict_probs(model, te_loader, label_ids, device, dtype)
+        np.save(PATHS.preds_dir / f"{cfg.tag}_test_probs.npy", test_probs)
+        return {"name": cfg.tag, "full_data": True}
 
     assert best_val_probs is not None
     # Reload best LoRA weights for test inference
@@ -275,6 +299,11 @@ def main() -> None:
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2e-4)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument(
+        "--full-data",
+        action="store_true",
+        help="Train on train + dev for a fixed --epochs (no dev checkpoint selection).",
+    )
     args = ap.parse_args()
 
     cfg = QLoRAConfig(
@@ -288,6 +317,7 @@ def main() -> None:
         grad_accum_steps=args.grad_accum,
         lr=args.lr,
         seed=args.seed,
+        full_data=args.full_data,
     )
     train_qlora(cfg)
 
