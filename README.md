@@ -33,11 +33,15 @@ Evaluated offline with `src/eval_retrieval.py` (using `doc` strictly as an offli
 | Retrieval Stage | MRR@1 | MRR@5 | Hit@5 | Top-1 Doc Overlap | Exact Num Recall@1 | Exact Num Recall@5 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | Stage 1a: BM25 (lexical order) | 0.8388 | 0.8952 | 0.9731 | 0.5838 | 40.52% | 61.35% |
+| Stage 1a (ablation): BM25 without numbers (`bm25_no_numbers`) | 0.8184 | 0.8818 | 0.9718 | — | 24.25% | 40.44% |
 | Stage 1b: BM25 + Sub-Question RRF | 0.8268 | 0.8872 | 0.9731 | 0.5753 | 38.93% | 60.31% |
+| Stage 1b (ablation): Dual-Query BM25 RRF (with + without numbers) | 0.8191 | 0.8828 | 0.9731 | — | 31.07% | 47.30% |
 | Stage 1c: BM25 + RM3 Pseudo-Relevance Feedback (`prf_rrf`) | 0.8184 | 0.8780 | 0.9650 | — | 38.25% | 54.43% |
-| **Stage 2: RRF + `BAAI/bge-reranker-base`** | **0.8226** | **0.8855** | **0.9731** | 0.5648 | **44.93%** | **64.31%** |
+| **Stage 1d: Hybrid Dense (`BAAI/bge-base-en-v1.5`) + BM25 RRF** | **0.8541** | **0.9059** | **0.9737** | — | 42.70% | 62.04% |
+| Stage 2: BM25 RRF + `BAAI/bge-reranker-base` | 0.8226 | 0.8855 | 0.9731 | 0.5648 | **44.93%** | 64.31% |
+| **Stage 2 (Hybrid): Dense+BM25 RRF + `BAAI/bge-reranker-base`** | 0.8161 | 0.8809 | 0.9698 | — | 43.85% | **64.43%** |
 
-*Key insight*: Retrieval already achieves **97.31% Hit@5** and **100% coverage** (0 empty claims vs. 154 empty dev claims in the provided BM25 mapping). Unsupervised lexical **RM3 PRF** introduces mild query drift on numerical claims (`NumRec@5`: `56.61%` $\rightarrow$ `54.43%`), whereas the **BGE cross-encoder reranker** boosts **Exact Claim-Number Recall@1 by +4.41%** over BM25 (`40.52%` $\rightarrow$ `44.93%`) and **+6.68%** over RM3 PRF, confirming that verdict reasoning—not recall—is the primary bottleneck.
+*Key insight*: Retrieval already achieves **97.31–97.37% Hit@5** and **100% coverage** (0 empty claims vs. 154 empty dev claims in the provided BM25 mapping). Stripping numbers from BM25 queries severely degrades numerical recall (`NumRec@5`: `58.94%` $\rightarrow$ `40.44%`, and dual-query RRF `47.30%`), confirming numbers act as high-IDF anchors rather than noise. Unsupervised lexical **RM3 PRF** introduces mild query drift (`NumRec@5`: `54.43%`), whereas **Hybrid Dense (`bge-base-en-v1.5`) + BM25 RRF** breaks **`0.9059` MRR@5** and **`0.8541` MRR@1** in Stage 1, and **BGE cross-encoder reranking** pushes **Exact Claim-Number Recall@5 to `64.43%`**. Dev error analysis (`src/error_analysis.py`) shows `0.6265` Macro-F1 on the 3,001 `Hit@5` claims vs. `0.5400` on the 83 `Miss@5` claims, with 77% of all errors occurring on the `True ↔ Conflicting` and `False ↔ Conflicting` boundaries—confirming verdict reasoning, not recall, is the primary bottleneck.
 
 ### Verification Ablation Study (Dev & Test Macro-F1)
 
@@ -49,22 +53,30 @@ Evaluated offline with `src/eval_retrieval.py` (using `doc` strictly as an offli
 | Few-shot Open LLM (`Qwen2.5-3B-Instruct`, `v2_fewshot`) | 0.3439 | 0.0628 | 0.5829 | 0.3860 | — |
 | Soft-Prompting (`Qwen2.5-3B-Instruct`, 20 virtual tokens, 0.0013% params) | 0.4833 | 0.2700 | 0.7751 | 0.4048 | — |
 | RRF + Reranker + Numerical Features + LightGBM (33 features) | 0.5137 | 0.3978 | 0.7534 | 0.3899 | — |
+| RRF + Reranker + Numeric & Evidence-Pool NLI Features + LightGBM (69 features) | 0.5203 | — | — | — | — |
 | Soft-Prompting (`Qwen3-4B`, 20 virtual tokens, 0.0013% params, 2 ep) | 0.5253 | 0.4140 | 0.7950 | 0.3669 | — |
 | Claim-only TF-IDF + LogReg (no retrieval) | 0.5325 | 0.4279 | 0.7596 | 0.4099 | — |
+| RRF + Reranker + `roberta-large-mnli` + Numeric Facts + Logit-Adjusted Loss ($\tau=1.0$) | 0.5670 | — | — | — | — |
+| RRF + Reranker + MIL `roberta-large-mnli` (`k=5`, per-snippet attn/max/mean) | 0.5861 | 0.5343 | 0.7930 | 0.4309 | — |
 | RRF + Reranker + `roberta-base` (`k=5, len=512`) | 0.5877 | 0.5034 | 0.8043 | 0.4555 | — |
 | RRF + Reranker + `Qwen3-4B` 4-bit QLoRA (`k=5, len=576`, 2 ep) | 0.5892 | 0.5029 | 0.8249 | 0.4399 | — |
 | RRF + Reranker + `roberta-large-mnli` (`k=3, len=384`, 3 ep, `inductor`) | 0.5934 | 0.5208 | 0.8115 | 0.4480 | — |
 | Earlier v1 Ensemble (`roberta-base` + LightGBM + CV thresholding) | 0.5955 | 0.5127 | 0.8138 | 0.4599 | 0.5323 |
+| **RRF + Reranker + `roberta-large-mnli` + Numeric Facts + Weighted CE (`k=3`)** | **0.5978** | 0.5315 | 0.8071 | 0.4548 | — |
 | RRF + Reranker + `Qwen2.5-3B-Instruct` 4-bit QLoRA (`k=3, len=448`, 3 ep) | 0.6004 | 0.5347 | 0.8118 | 0.4546 | — |
 | 5-Model Ensemble, dev-optimized simplex weights (previous) | 0.6226 † | 0.5613 | 0.8308 | 0.4758 | 0.5658 |
 | 5-Model Ensemble, CV-selected geometric mean + CV class multipliers | 0.6155 ‡ | 0.5466 | 0.8185 | 0.4812 | 0.5840 |
 | Geometric-mean ensemble + label-free test prior matching (`src/ensemble.py --prior-match`) | 0.6155 ‡ | 0.5466 | 0.8185 | 0.4812 | 0.5873 |
 | Same recipe, all 5 members retrained on train + dev, no prior matching (`--full`) | — § | — | — | — | 0.5931 |
+| 3-Model Calibrated Neural Ensemble (`Qwen3` + `Qwen2.5` + `roberta-large`, `optimized_geo`, `--full --prior-match`) | 0.6234 ‖ | 0.5576 | 0.8323 | 0.4900 | 0.5937 |
+| 5-Model Calibrated Geo Ensemble (+ `LightGBM+NLI` 69-feat, `--full --prior-match`) | 0.6150 ‖ | 0.5406 | 0.8255 | 0.4788 | 0.5976 |
+| 5-Model Equal-Weight Geo Ensemble (+ `LightGBM+NLI` 69-feat, `--full --prior-match`) | 0.6194 ‡ | 0.5437 | 0.8185 | 0.4962 | 0.6001 |
 | **Final: all 5 members retrained on train + dev + prior matching (`src/ensemble.py --full --prior-match`)** | **— §** | — | — | — | **0.6004** |
 
 † In-sample: weights were fitted and scored on the same dev set. Its honest 5-fold CV OOF score is `0.6111`.
-‡ The blend was chosen by 5-fold CV OOF Macro-F1 (`0.6148`); `0.6155` is the full-dev score after the CV-validated class multipliers. Prior matching is applied to test only, so the dev predictions of the two train-only geometric-mean rows are identical.
+‡ The blend was chosen by 5-fold CV OOF Macro-F1 (`0.6148` with 33-feat LightGBM; `0.6134` with 69-feat LightGBM+NLI); the reported dev number is after CV-validated class multipliers. Prior matching is applied to test only.
 § Not measurable: dev is part of these models' training data. The blend recipe was locked on dev beforehand by the train-only runs.
+‖ Per-model temperature scaling (`src/calibrate.py`) halves ECE on dev (`roberta-large-mnli`: `0.0676` $\rightarrow$ `0.0324`; `Qwen2.5-3B`: `0.0428` $\rightarrow$ `0.0247`) and raises 5-fold Dev CV OOF Macro-F1 up to `0.6234` (3-model neural `optimized_geo`). On the distribution-shifted test set, however, the uncalibrated 5-model equal-weight geometric mean (`0.6001` with 69-feat LightGBM+NLI, 95% bootstrap CI `[0.5828, 0.6169]`; `0.6004` with 33-feat LightGBM) generalizes best because cross-family diversity protects against test shift and dev-fitted temperatures shift when models are retrained on `train + dev`.
 
 *Final Test per-class F1 (`test_predictions.csv`, $N = 3,656$): **True** = `0.5749`, **False** = `0.7930`, **Conflicting** = `0.4334`, Accuracy = `67.70%`, **Macro-F1 = `0.6004`**. That is +1.31 pts from retraining on train + dev, +3.46 pts over the earlier dev-weighted ensemble (`0.5658`), and +6.81 pts over the v1 baseline (`0.5323`).*
 
