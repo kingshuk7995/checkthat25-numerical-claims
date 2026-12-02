@@ -294,10 +294,12 @@ def main() -> None:
     ap.add_argument("--top-k", type=int, default=3)
     ap.add_argument("--max-length", type=int, default=448)
     ap.add_argument("--lora-r", type=int, default=16)
+    ap.add_argument("--lora-dropout", type=float, default=0.05)
     ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2e-4)
+    ap.add_argument("--weight-decay", type=float, default=0.01)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument(
         "--full-data",
@@ -312,10 +314,12 @@ def main() -> None:
         top_k=args.top_k,
         max_length=args.max_length,
         lora_r=args.lora_r,
+        lora_dropout=args.lora_dropout,
         epochs=args.epochs,
         batch_size=args.batch_size,
         grad_accum_steps=args.grad_accum,
         lr=args.lr,
+        weight_decay=args.weight_decay,
         seed=args.seed,
         full_data=args.full_data,
     )

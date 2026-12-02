@@ -13,6 +13,7 @@ import numpy as np
 
 from src.config import ID2LABEL, PATHS
 from src.data import load_claims
+from src.nli_features import run_nli_extraction
 from src.postprocess import (
     apply_class_multipliers,
     format_evaluation_summary,
@@ -22,6 +23,7 @@ from src.postprocess import (
 )
 from src.retrieval import run_retrieval
 from src.train_baseline import train_claim_only_baseline, train_ir_lgbm_baseline
+from src.train_mil import MILConfig, train_mil
 from src.train_verifier import VerifierConfig, train_verifier
 
 logging.basicConfig(
@@ -127,12 +129,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--stage",
-        choices=["retrieve", "baseline", "train", "eval-dev", "predict-test", "all"],
+        choices=["retrieve", "nli", "baseline", "train", "mil", "eval-dev", "predict-test", "all"],
         required=True,
     )
     ap.add_argument(
         "--retrieval-mode",
-        choices=["bm25_claim", "rrf", "prf_rrf", "rrf_rerank", "prf_rrf_rerank"],
+        choices=["bm25_claim", "rrf", "prf_rrf", "rrf_rerank", "prf_rrf_rerank", "dense_rrf_rerank"],
         default="rrf_rerank",
     )
     ap.add_argument("--reranker-model", default="BAAI/bge-reranker-base")
@@ -152,6 +154,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Enable gradient checkpointing (recommended for large models on 8GB VRAM).",
     )
     ap.add_argument("--no-compile", action="store_true", help="Disable torch.compile.")
+    ap.add_argument(
+        "--loss-type",
+        choices=["ce", "logit_adjusted", "label_smooth_only"],
+        default="ce",
+    )
+    ap.add_argument("--no-numeric-facts", action="store_true", help="Disable Facts prefix.")
     ap.add_argument("--force", action="store_true", help="Recompute cached retrieval.")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument(
@@ -177,6 +185,8 @@ def main(argv: list[str] | None = None) -> None:
         lr=args.lr,
         use_grad_checkpointing=args.grad_checkpointing,
         use_compile=use_compile,
+        loss_type=args.loss_type,
+        use_numeric_facts=not args.no_numeric_facts,
         seed=args.seed,
         full_data=args.full_data,
     )
@@ -186,6 +196,12 @@ def main(argv: list[str] | None = None) -> None:
             mode=args.retrieval_mode,
             reranker_model=args.reranker_model,
             use_compile=use_compile,
+            force=args.force,
+        )
+
+    if args.stage in ("nli", "all"):
+        run_nli_extraction(
+            retrieval_mode=args.retrieval_mode,
             force=args.force,
         )
 
@@ -200,6 +216,22 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.stage in ("train", "all"):
         train_verifier(verifier_cfg)
+
+    if args.stage == "mil":
+        train_mil(
+            MILConfig(
+                model_name=args.verifier_model,
+                retrieval_mode=args.retrieval_mode,
+                top_k=args.top_k,
+                max_length=min(args.max_length, 256),
+                epochs=args.epochs,
+                batch_size=args.batch_size,
+                grad_accum_steps=args.grad_accum,
+                lr=args.lr,
+                seed=args.seed,
+                full_data=args.full_data,
+            )
+        )
 
     if args.stage in ("eval-dev", "all"):
         stage_eval_dev(

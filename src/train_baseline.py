@@ -16,6 +16,7 @@ from sklearn.model_selection import StratifiedKFold
 from src.config import ID2LABEL, LABELS, PATHS, set_seed
 from src.data import ClaimRecord, load_claims
 from src.features import build_feature_matrix
+from src.nli_features import nli_agg_path
 from src.postprocess import save_predictions_csv
 from src.retrieval import load_retrieved, retrieval_cache_path
 
@@ -103,10 +104,20 @@ def train_ir_lgbm_baseline(
     y_train = np.array([r.label_id for r in train_recs], dtype=np.int64)
     y_val = np.array([r.label_id for r in val_recs], dtype=np.int64)
 
-    # 1. Domain numerical + IR features
+    # 1. Domain numerical + IR features (+ optional cached zero-shot NLI features)
     F_tr = build_feature_matrix(train_recs, tr_ev, top_k=top_k)
     F_va = build_feature_matrix(val_recs, va_ev, top_k=top_k)
     F_te = build_feature_matrix(test_recs, te_ev, top_k=top_k)
+
+    if (
+        nli_agg_path("train", retrieval_mode).exists()
+        and nli_agg_path("val", retrieval_mode).exists()
+        and nli_agg_path("test", retrieval_mode).exists()
+    ):
+        F_tr = np.hstack([F_tr, np.load(nli_agg_path("train", retrieval_mode))])
+        F_va = np.hstack([F_va, np.load(nli_agg_path("val", retrieval_mode))])
+        F_te = np.hstack([F_te, np.load(nli_agg_path("test", retrieval_mode))])
+        logger.info("Stacked cached NLI features -> feature dim=%d", F_tr.shape[1])
 
     # 2. Out-of-fold TF-IDF LogisticRegression probabilities (claim + evidence)
     tr_txt = _format_claim_evidence_text(train_recs, tr_ev, top_k=top_k)

@@ -29,6 +29,7 @@ from transformers import (
 
 from src.config import ID2LABEL, LABELS, PATHS, configure_torch_blackwell, set_seed
 from src.data import ClaimRecord, load_claims
+from src.numeric import format_computed_facts
 from src.postprocess import save_predictions_csv, taxonomy_error_analysis
 from src.retrieval import load_retrieved, retrieval_cache_path
 
@@ -44,10 +45,18 @@ INIT_PROMPT_TEXT = (
 )
 
 
-def _format_user_input(claim: str, evidences: list[dict[str, Any]], top_k: int) -> str:
+def _format_user_input(
+    claim: str,
+    evidences: list[dict[str, Any]],
+    top_k: int,
+    use_numeric_facts: bool = True,
+) -> str:
     ev_lines = "\n".join(
         f"[{i + 1}] {e['text'].strip()[:280]}" for i, e in enumerate(evidences[:top_k])
     )
+    facts = format_computed_facts(claim, evidences, top_k=top_k) if use_numeric_facts else ""
+    if facts:
+        return f"Claim: {claim}\n{facts}\nEvidence:\n{ev_lines}\nVerdict:"
     return f"Claim: {claim}\nEvidence:\n{ev_lines}\nVerdict:"
 
 

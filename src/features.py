@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 
 from src.data import ClaimRecord
+from src.numeric import extract_numeric_features
 
 _NUM_UNIT_RE = re.compile(
     r"(?<!\w)(\d[\d,]*(?:\.\d+)?)\s*(%|percent|crore|crores|lakh|lakhs|thousand|million|billion|trillion)?\b",
@@ -246,6 +247,7 @@ def build_feature_matrix(
                 has_currency,
                 has_comparison,
                 num_subqs,
+                *extract_numeric_features(rec.claim, ev_list, top_k=top_k),
             ]
         )
 

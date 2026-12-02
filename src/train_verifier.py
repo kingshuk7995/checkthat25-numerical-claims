@@ -37,6 +37,7 @@ from src.config import (
     set_seed,
 )
 from src.data import ClaimRecord, load_claims
+from src.numeric import format_computed_facts
 from src.postprocess import save_predictions_csv
 from src.retrieval import load_retrieved, retrieval_cache_path
 
@@ -63,12 +64,14 @@ class FactCheckDataset(Dataset):
         tokenizer: Any,
         top_k: int = 5,
         max_length: int = 512,
+        use_numeric_facts: bool = True,
     ) -> None:
         self.records = records
         self.evidences = evidences
         self.tokenizer = tokenizer
         self.top_k = top_k
         self.max_length = max_length
+        self.use_numeric_facts = use_numeric_facts
 
     def __len__(self) -> int:
         return len(self.records)
@@ -76,9 +79,15 @@ class FactCheckDataset(Dataset):
     def __getitem__(self, idx: int) -> dict[str, Any]:
         rec = self.records[idx]
         ev_text = format_evidence_block(self.evidences[idx], self.top_k)
+        facts = (
+            format_computed_facts(rec.claim, self.evidences[idx], top_k=self.top_k)
+            if self.use_numeric_facts
+            else ""
+        )
+        second_text = f"{facts}\nEvidence: {ev_text}" if facts else f"Evidence: {ev_text}"
         enc = self.tokenizer(
             f"Claim: {rec.claim}",
-            f"Evidence: {ev_text}",
+            second_text,
             truncation="only_second",
             max_length=self.max_length,
             padding=False,
@@ -132,6 +141,9 @@ class VerifierConfig:
     max_grad_norm: float = 1.0
     use_grad_checkpointing: bool = False
     use_compile: bool = True
+    loss_type: str = "ce"  # "ce" | "logit_adjusted" | "label_smooth_only"
+    logit_adj_tau: float = 1.0
+    use_numeric_facts: bool = True
     seed: int = 42
     run_tag: str | None = None
     # Train on train + dev for a fixed number of epochs (no dev-based checkpoint selection).
@@ -146,18 +158,22 @@ class VerifierConfig:
         return f"{short_name}_{self.retrieval_mode}_k{self.top_k}{suffix}"
 
 
-def _align_nli_head_if_applicable(model: nn.Module, orig_id2label: dict[int, str]) -> None:
-    """Align MNLI/FEVER classifier rows (entailment/neutral/contradiction) to True/False/Conflicting."""
+def compute_nli_head_perm(orig_id2label: dict[int, str]) -> list[int] | None:
+    """Compute permutation mapping NLI checkpoint rows -> [True, False, Conflicting]."""
     lower_map = {str(v).lower(): int(k) for k, v in orig_id2label.items()}
     if not {"entailment", "contradiction", "neutral"}.issubset(lower_map.keys()):
-        return
-
-    perm = [
+        return None
+    return [
         lower_map["entailment"],  # -> 0: True
         lower_map["contradiction"],  # -> 1: False
         lower_map["neutral"],  # -> 2: Conflicting
     ]
-    if perm == [0, 1, 2]:
+
+
+def _align_nli_head_if_applicable(model: nn.Module, orig_id2label: dict[int, str]) -> None:
+    """Align MNLI/FEVER classifier rows (entailment/neutral/contradiction) to True/False/Conflicting."""
+    perm = compute_nli_head_perm(orig_id2label)
+    if perm is None or perm == [0, 1, 2]:
         return
 
     classifier = getattr(model, "classifier", None)
@@ -238,9 +254,15 @@ def train_verifier(cfg: VerifierConfig) -> dict[str, Any]:
     tokenizer = AutoTokenizer.from_pretrained(cfg.model_name)
     collator = TensorCoreCollator(tokenizer, pad_to_multiple_of=8)
 
-    tr_ds = FactCheckDataset(train_recs, tr_ev, tokenizer, cfg.top_k, cfg.max_length)
-    va_ds = FactCheckDataset(val_recs, va_ev, tokenizer, cfg.top_k, cfg.max_length)
-    te_ds = FactCheckDataset(test_recs, te_ev, tokenizer, cfg.top_k, cfg.max_length)
+    tr_ds = FactCheckDataset(
+        train_recs, tr_ev, tokenizer, cfg.top_k, cfg.max_length, cfg.use_numeric_facts
+    )
+    va_ds = FactCheckDataset(
+        val_recs, va_ev, tokenizer, cfg.top_k, cfg.max_length, cfg.use_numeric_facts
+    )
+    te_ds = FactCheckDataset(
+        test_recs, te_ev, tokenizer, cfg.top_k, cfg.max_length, cfg.use_numeric_facts
+    )
 
     pin = device.type == "cuda"
     tr_loader = DataLoader(
@@ -287,9 +309,13 @@ def train_verifier(cfg: VerifierConfig) -> dict[str, Any]:
         )
     base_model.to(device)
 
+    # Skip torch.compile by default for DeBERTa (disentangled attention + bf16 stability)
+    compile_enabled = (
+        cfg.use_compile and device.type == "cuda" and "deberta" not in cfg.model_name.lower()
+    )
     model = maybe_compile_model(
         base_model,
-        enabled=cfg.use_compile and device.type == "cuda",
+        enabled=compile_enabled,
         mode="default",
         dynamic=True,
     )
@@ -297,11 +323,26 @@ def train_verifier(cfg: VerifierConfig) -> dict[str, Any]:
     y_train = np.array([r.label_id for r in train_recs], dtype=np.int64)
     y_val = np.array([r.label_id for r in val_recs], dtype=np.int64)
 
-    class_weights = _compute_class_weights(y_train, cfg.class_weight_power).to(device)
-    criterion = nn.CrossEntropyLoss(
-        weight=class_weights,
-        label_smoothing=cfg.label_smoothing,
-    )
+    if cfg.loss_type == "logit_adjusted":
+        counts = np.bincount(y_train, minlength=len(LABELS)).astype(np.float64)
+        log_prior = torch.tensor(
+            np.log(np.maximum(counts, 1.0) / counts.sum()), dtype=torch.float32, device=device
+        )
+        base_ce = nn.CrossEntropyLoss(label_smoothing=cfg.label_smoothing)
+
+        def criterion(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
+            return base_ce(logits + cfg.logit_adj_tau * log_prior, labels)
+
+        logger.info("Using logit-adjusted loss (tau=%.2f, ls=%.2f)", cfg.logit_adj_tau, cfg.label_smoothing)
+    elif cfg.loss_type == "label_smooth_only":
+        criterion = nn.CrossEntropyLoss(label_smoothing=cfg.label_smoothing)
+        logger.info("Using unweighted label-smoothing CE (ls=%.2f)", cfg.label_smoothing)
+    else:
+        class_weights = _compute_class_weights(y_train, cfg.class_weight_power).to(device)
+        criterion = nn.CrossEntropyLoss(
+            weight=class_weights,
+            label_smoothing=cfg.label_smoothing,
+        )
 
     no_decay = ("bias", "LayerNorm.weight", "layer_norm.weight")
     param_groups = [

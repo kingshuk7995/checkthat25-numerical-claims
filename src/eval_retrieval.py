@@ -35,6 +35,7 @@ def evaluate_ranking(
     mrr1: list[float] = []
     mrr5: list[float] = []
     hit5: list[float] = []
+    recall30: list[float] = []
     doc_ov1: list[float] = []
     num_rec1: list[float] = []
     num_rec5: list[float] = []
@@ -46,7 +47,7 @@ def evaluate_ranking(
         novel_doc = doc_toks - claim_toks
 
         rels: list[int] = []
-        for cand in ranked[:10]:
+        for cand in ranked[:30]:
             ct = _tokens(cand["text"])
             ov = len(ct & doc_toks) / max(len(ct), 1)
             nov = len(ct & novel_doc) / max(len(ct - claim_toks), 1)
@@ -63,6 +64,7 @@ def evaluate_ranking(
                 break
         mrr5.append(rr5)
         hit5.append(1.0 if any(rels[:5]) else 0.0)
+        recall30.append(1.0 if any(rels[:30]) else 0.0)
 
         c_nums = extract_numbers(row["claim"])
         if c_nums:
@@ -85,6 +87,7 @@ def evaluate_ranking(
         "mrr@1": round(float(np.mean(mrr1)), 4),
         "mrr@5": round(float(np.mean(mrr5)), 4),
         "hit@5": round(float(np.mean(hit5)), 4),
+        "recall@30": round(float(np.mean(recall30)), 4),
         "top1_doc_overlap": round(float(np.mean(doc_ov1)), 4),
         "num_recall@1": round(float(np.mean(num_rec1)), 4),
         "num_recall@5": round(float(np.mean(num_rec5)), 4),
@@ -120,8 +123,8 @@ def main() -> None:
         results[name] = metrics
         print(
             f"{name:22s} | MRR@1={metrics['mrr@1']:.4f} | MRR@5={metrics['mrr@5']:.4f} | "
-            f"Hit@5={metrics['hit@5']:.4f} | NumRec@1={metrics['num_recall@1']:.4f} | "
-            f"NumRec@5={metrics['num_recall@5']:.4f}"
+            f"Hit@5={metrics['hit@5']:.4f} | Rec@30={metrics['recall@30']:.4f} | "
+            f"NumRec@1={metrics['num_recall@1']:.4f} | NumRec@5={metrics['num_recall@5']:.4f}"
         )
 
     out_path = (
