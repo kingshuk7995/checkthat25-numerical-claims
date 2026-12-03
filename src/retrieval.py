@@ -8,9 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-import bm25s
 import numpy as np
-import Stemmer
 from tqdm import tqdm
 
 from src.config import PATHS, configure_torch_blackwell, maybe_compile_model
@@ -131,14 +129,18 @@ class BM25CorpusIndex:
     """Fast BM25 index over the 426k English evidence corpus using bm25s."""
 
     def __init__(self, index_dir: Path | None = None) -> None:
+        import Stemmer
+
         self.index_dir = index_dir or PATHS.index_dir
         self.stemmer = Stemmer.Stemmer("english")
-        self.retriever: bm25s.BM25 | None = None
+        self.retriever: Any = None
         self.doc_ids: list[str] = []
         self.texts: list[str] = []
 
     def build_or_load(self, force_rebuild: bool = False) -> None:
         """Load cached BM25 index from disk, or build and persist it."""
+        import bm25s
+
         self.doc_ids, self.texts = load_corpus()
         marker = self.index_dir / "vocab.index.json"
 
@@ -163,6 +165,8 @@ class BM25CorpusIndex:
         logger.info("Saved BM25 index to %s", self.index_dir)
 
     def _query_batch(self, queries: list[str], top_k: int) -> tuple[np.ndarray, np.ndarray]:
+        import bm25s
+
         assert self.retriever is not None, "Call build_or_load() first."
         cleaned = [preprocess_for_bm25(q) for q in queries]
         q_tokens = bm25s.tokenize(
@@ -292,6 +296,52 @@ class BM25CorpusIndex:
             fused_all.append(hits)
 
         return fused_all
+
+    def retrieve_per_subquestion(
+        self,
+        records: list[ClaimRecord],
+        subq_k: int = 5,
+        batch_size: int = 512,
+    ) -> list[list[list[dict[str, Any]]]]:
+        """Retrieve top-k BM25 hits separately for each decomposed sub-question."""
+        flat_subqs: list[str] = []
+        subq_spans: list[tuple[int, int]] = []
+        for rec in records:
+            s = len(flat_subqs)
+            flat_subqs.extend(rec.sub_questions)
+            subq_spans.append((s, len(flat_subqs)))
+
+        if not flat_subqs:
+            return [[] for _ in records]
+
+        sq_res_list: list[np.ndarray] = []
+        sq_sc_list: list[np.ndarray] = []
+        for start in tqdm(
+            range(0, len(flat_subqs), batch_size),
+            desc="BM25 (per-subq)",
+            leave=False,
+        ):
+            res, sc = self._query_batch(flat_subqs[start : start + batch_size], top_k=subq_k)
+            sq_res_list.append(res)
+            sq_sc_list.append(sc)
+        subq_res = np.vstack(sq_res_list)
+        subq_sc = np.vstack(sq_sc_list)
+
+        out: list[list[list[dict[str, Any]]]] = []
+        for s, e in subq_spans:
+            claim_subq_hits: list[list[dict[str, Any]]] = []
+            for sq_i in range(s, e):
+                hits = [
+                    {
+                        "doc_id": self.doc_ids[int(subq_res[sq_i, r])],
+                        "bm25_score": float(subq_sc[sq_i, r]),
+                        "text": self.texts[int(subq_res[sq_i, r])],
+                    }
+                    for r in range(subq_res.shape[1])
+                ]
+                claim_subq_hits.append(hits)
+            out.append(claim_subq_hits)
+        return out
 
     def _expand_query_rm3(
         self,
@@ -451,6 +501,141 @@ class BM25CorpusIndex:
 
         return fused_all
 
+    def retrieve_per_subquestion(
+        self,
+        records: list[ClaimRecord],
+        subq_k: int = 5,
+        batch_size: int = 512,
+    ) -> list[list[list[dict[str, Any]]]]:
+        """Retrieve top-k BM25 hits separately for each decomposed sub-question."""
+        flat_subqs: list[str] = []
+        subq_spans: list[tuple[int, int]] = []
+        for rec in records:
+            s = len(flat_subqs)
+            flat_subqs.extend(rec.sub_questions)
+            subq_spans.append((s, len(flat_subqs)))
+
+        if not flat_subqs:
+            return [[] for _ in records]
+
+        sq_res_list: list[np.ndarray] = []
+        sq_sc_list: list[np.ndarray] = []
+        for start in tqdm(
+            range(0, len(flat_subqs), batch_size),
+            desc="BM25 (per-subq)",
+            leave=False,
+        ):
+            res, sc = self._query_batch(flat_subqs[start : start + batch_size], top_k=subq_k)
+            sq_res_list.append(res)
+            sq_sc_list.append(sc)
+        subq_res = np.vstack(sq_res_list)
+        subq_sc = np.vstack(sq_sc_list)
+
+        out: list[list[list[dict[str, Any]]]] = []
+        for s, e in subq_spans:
+            claim_subq_hits: list[list[dict[str, Any]]] = []
+            for sq_i in range(s, e):
+                hits = [
+                    {
+                        "doc_id": self.doc_ids[int(subq_res[sq_i, r])],
+                        "bm25_score": float(subq_sc[sq_i, r]),
+                        "text": self.texts[int(subq_res[sq_i, r])],
+                    }
+                    for r in range(subq_res.shape[1])
+                ]
+                claim_subq_hits.append(hits)
+            out.append(claim_subq_hits)
+        return out
+
+
+class DenseCorpusIndex:
+    """Optional fp16 dense index (`BAAI/bge-base-en-v1.5`) for Phase 5 gated retrieval ablation."""
+
+    def __init__(
+        self,
+        model_name: str = "BAAI/bge-base-en-v1.5",
+        batch_size: int = 128,
+        max_length: int = 256,
+    ) -> None:
+        self.model_name = model_name
+        self.batch_size = batch_size
+        self.max_length = max_length
+        self.emb_path = PATHS.artifacts_dir / "dense_corpus_fp16.npy"
+
+    def build_or_load(self, texts: list[str], force_rebuild: bool = False) -> np.ndarray:
+        import torch
+        from transformers import AutoModel, AutoTokenizer
+
+        if self.emb_path.exists() and not force_rebuild:
+            logger.info("Loading cached fp16 dense embeddings from %s", self.emb_path)
+            return np.load(self.emb_path, mmap_mode="r")
+
+        device, _ = configure_torch_blackwell()
+        tok = AutoTokenizer.from_pretrained(self.model_name)
+        mod = AutoModel.from_pretrained(
+            self.model_name,
+            torch_dtype=torch.float16 if device.type == "cuda" else torch.float32,
+        )
+        mod.eval().to(device)
+        chunks: list[np.ndarray] = []
+        with torch.inference_mode():
+            for start in tqdm(range(0, len(texts), self.batch_size), desc="Dense encode"):
+                enc = tok(
+                    texts[start : start + self.batch_size],
+                    padding=True,
+                    truncation=True,
+                    max_length=self.max_length,
+                    return_tensors="pt",
+                )
+                enc = {k: v.to(device, non_blocking=True) for k, v in enc.items()}
+                out = mod(**enc).last_hidden_state[:, 0]
+                out = torch.nn.functional.normalize(out.float(), p=2, dim=-1)
+                chunks.append(out.cpu().numpy().astype(np.float16))
+        embs = np.vstack(chunks)
+        self.emb_path.parent.mkdir(parents=True, exist_ok=True)
+        np.save(self.emb_path, embs)
+        logger.info("Saved fp16 dense embeddings %s -> %s", embs.shape, self.emb_path)
+        return embs
+
+    def retrieve_top_k(self, queries: list[str], corpus_embs: np.ndarray, top_k: int = 50) -> np.ndarray:
+        import torch
+        from transformers import AutoModel, AutoTokenizer
+
+        device, _ = configure_torch_blackwell()
+        tok = AutoTokenizer.from_pretrained(self.model_name)
+        mod = AutoModel.from_pretrained(
+            self.model_name,
+            torch_dtype=torch.float16 if device.type == "cuda" else torch.float32,
+        )
+        mod.eval().to(device)
+
+        q_vecs: list[np.ndarray] = []
+        with torch.inference_mode():
+            for start in range(0, len(queries), self.batch_size):
+                enc = tok(
+                    queries[start : start + self.batch_size],
+                    padding=True,
+                    truncation=True,
+                    max_length=128,
+                    return_tensors="pt",
+                )
+                enc = {k: v.to(device, non_blocking=True) for k, v in enc.items()}
+                out = mod(**enc).last_hidden_state[:, 0]
+                out = torch.nn.functional.normalize(out.float(), p=2, dim=-1)
+                q_vecs.append(out.cpu().numpy().astype(np.float16))
+        q_all = np.vstack(q_vecs)
+
+        # Chunked cosine similarity to stay within 8GB VRAM / RAM
+        c_tensor = torch.from_numpy(np.asarray(corpus_embs)).to(device)
+        top_idx_all: list[np.ndarray] = []
+        with torch.inference_mode():
+            for start in range(0, len(q_all), 64):
+                qb = torch.from_numpy(q_all[start : start + 64]).to(device)
+                sims = qb @ c_tensor.T
+                _, idx = torch.topk(sims, k=top_k, dim=-1)
+                top_idx_all.append(idx.cpu().numpy())
+        return np.vstack(top_idx_all)
+
 
 class CrossEncoderReranker:
     """Stage-2 neural cross-encoder reranker with bf16 + torch.compile on RTX 5060."""
@@ -548,6 +733,36 @@ def retrieval_cache_path(split: SplitName, mode: str) -> Path:
     return PATHS.retrieval_dir / f"{split}_{mode}.jsonl"
 
 
+def subq_retrieval_cache_path(split: SplitName, mode: str) -> Path:
+    return PATHS.retrieval_dir / f"{split}_{mode}_subq.jsonl"
+
+
+def save_subq_retrieved(
+    path: Path,
+    records: list[ClaimRecord],
+    subq_evidences: list[list[list[dict[str, Any]]]],
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as fh:
+        for rec, sq_evs in zip(records, subq_evidences, strict=False):
+            fh.write(
+                json.dumps(
+                    {"index": rec.index, "subq_evidences": sq_evs},
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+    logger.info("Saved %d per-subq retrieval records to %s", len(records), path)
+
+
+def load_subq_retrieved(path: Path) -> list[list[list[dict[str, Any]]]]:
+    out: list[list[list[dict[str, Any]]]] = []
+    with path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            out.append(json.loads(line)["subq_evidences"])
+    return out
+
+
 def save_retrieved(
     path: Path,
     records: list[ClaimRecord],
@@ -597,12 +812,18 @@ def run_retrieval(
     index.build_or_load(force_rebuild=False)
 
     reranker: CrossEncoderReranker | None = None
-    if mode in ("rrf_rerank", "prf_rrf_rerank"):
+    if mode in ("rrf_rerank", "prf_rrf_rerank", "dense_rrf_rerank"):
         reranker = CrossEncoderReranker(
             model_name=reranker_model,
             batch_size=batch_size,
             use_compile=use_compile,
         )
+
+    dense_idx: DenseCorpusIndex | None = None
+    corpus_embs: np.ndarray | None = None
+    if mode == "dense_rrf_rerank":
+        dense_idx = DenseCorpusIndex()
+        corpus_embs = dense_idx.build_or_load(index.texts, force_rebuild=force)
 
     for split in splits:
         out_path = retrieval_cache_path(split, mode)
@@ -625,9 +846,59 @@ def run_retrieval(
             cands = index.retrieve_with_prf_rrf(records, out_k=bm25_candidates)
             assert reranker is not None
             hits = reranker.rerank(records, cands, top_k=keep_top_k)
+        elif mode == "dense_rrf_rerank":
+            assert dense_idx is not None and corpus_embs is not None and reranker is not None
+            bm25_cands = index.retrieve_with_rrf(records, out_k=50)
+            dense_top = dense_idx.retrieve_top_k([r.claim for r in records], corpus_embs, top_k=50)
+            doc_to_idx = {did: i for i, did in enumerate(index.doc_ids)}
+            fused_cands: list[list[dict[str, Any]]] = []
+            for i, b_list in enumerate(bm25_cands):
+                scores: dict[int, float] = {}
+                meta: dict[int, dict[str, Any]] = {}
+                for rank, item in enumerate(b_list):
+                    d_i = doc_to_idx[item["doc_id"]]
+                    scores[d_i] = scores.get(d_i, 0.0) + 1.0 / (60.0 + rank + 1)
+                    meta[d_i] = dict(item)
+                for rank, d_i in enumerate(dense_top[i]):
+                    d_i_int = int(d_i)
+                    scores[d_i_int] = scores.get(d_i_int, 0.0) + 1.0 / (60.0 + rank + 1)
+                    if d_i_int not in meta:
+                        meta[d_i_int] = {
+                            "doc_id": index.doc_ids[d_i_int],
+                            "bm25_score": 0.0,
+                            "rrf_score": 0.0,
+                            "text": index.texts[d_i_int],
+                        }
+                top_d = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)[:bm25_candidates]
+                fused_cands.append([{**meta[d_i], "rrf_score": float(sc)} for d_i, sc in top_d])
+            hits = reranker.rerank(records, fused_cands, top_k=keep_top_k)
         else:
             raise ValueError(f"Unsupported retrieval mode: {mode}")
 
         empty_count = sum(1 for h in hits if not h)
         assert empty_count == 0, f"Found {empty_count} empty evidence rows in {split}"
         save_retrieved(out_path, records, hits)
+
+        if mode in ("rrf", "prf_rrf", "rrf_rerank", "prf_rrf_rerank"):
+            sq_out_path = subq_retrieval_cache_path(split, mode)
+            if not sq_out_path.exists() or force:
+                sq_hits = index.retrieve_per_subquestion(records, subq_k=5)
+                if reranker is not None:
+                    # Rerank each sub-question's candidates against the sub-question itself
+                    flat_sq_recs: list[ClaimRecord] = []
+                    flat_sq_cands: list[list[dict[str, Any]]] = []
+                    counts: list[int] = []
+                    for rec, per_sq in zip(records, sq_hits, strict=False):
+                        counts.append(len(per_sq))
+                        for sq_text, cands in zip(rec.sub_questions, per_sq, strict=False):
+                            flat_sq_recs.append(ClaimRecord(index=rec.index, claim=sq_text))
+                            flat_sq_cands.append(cands)
+                    if flat_sq_recs:
+                        reranked_flat = reranker.rerank(flat_sq_recs, flat_sq_cands, top_k=2)
+                        rebuilt: list[list[list[dict[str, Any]]]] = []
+                        pos = 0
+                        for cnt in counts:
+                            rebuilt.append(reranked_flat[pos : pos + cnt])
+                            pos += cnt
+                        sq_hits = rebuilt
+                save_subq_retrieved(sq_out_path, records, sq_hits)

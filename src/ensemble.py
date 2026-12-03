@@ -22,9 +22,17 @@ from typing import Any
 
 import numpy as np
 from scipy.optimize import minimize
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score
 from sklearn.model_selection import StratifiedKFold
 
+from src.bootstrap import paired_bootstrap
+from src.calibrate import (
+    apply_temperature,
+    calibration_shift_check,
+    fit_temperature,
+    pairwise_diversity_report,
+)
 from src.config import ID2LABEL, LABELS, PATHS
 from src.data import load_claims
 from src.postprocess import (
@@ -44,8 +52,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_MODELS = [
     "qwen3_4b_qlora_r16_rrf_rerank_k5",
     "qwen2_5_3b_instruct_qlora_r16_rrf_rerank_k3",
+    "deberta_v3_large_mnli_fever_anli_ling_wanli_rrf_rerank_k5",
     "roberta_large_mnli_rrf_rerank_k3",
-    "roberta_base_rrf_rerank_k5",
+    "mil_deberta_v3_large_mnli_fever_anli_ling_wanli_rrf_rerank_k5",
     "lgbm_rrf_rerank",
 ]
 
@@ -55,6 +64,7 @@ BLEND_METHODS: dict[str, tuple[str, bool]] = {
     "geo": ("geo", False),
     "optimized": ("arith", True),
     "optimized_geo": ("geo", True),
+    "stacker": ("stacker", True),
 }
 
 _EPS = 1e-6
@@ -156,20 +166,40 @@ def fit_blend(method: str, probs_list: list[np.ndarray], y: np.ndarray) -> tuple
     return w, space
 
 
+def _stacker_features(probs_list: list[np.ndarray]) -> np.ndarray:
+    """Concatenated log-probabilities + cross-model disagreement features."""
+    log_ps = [np.log(np.clip(p, _EPS, 1.0)) for p in probs_list]
+    stacked = np.stack(probs_list, axis=0)  # (M, N, 3)
+    std_per_cls = np.std(stacked, axis=0)  # (N, 3)
+    mean_p = np.clip(np.mean(stacked, axis=0), _EPS, 1.0)
+    mean_ent = -np.sum(mean_p * np.log(mean_p), axis=1, keepdims=True)
+    return np.hstack([*log_ps, std_per_cls, mean_ent])
+
+
+def fit_stacker(probs_list: list[np.ndarray], y: np.ndarray, seed: int = 42) -> LogisticRegression:
+    clf = LogisticRegression(C=0.5, class_weight="balanced", max_iter=1000, random_state=seed)
+    clf.fit(_stacker_features(probs_list), y)
+    return clf
+
+
 def cv_blend_score(
     method: str,
     probs_list: list[np.ndarray],
     y: np.ndarray,
     n_splits: int = 5,
     seed: int = 42,
-) -> float:
+) -> tuple[float, np.ndarray]:
     """Honest dev estimate: fit blend on k-1 folds, score the held-out fold (OOF Macro-F1)."""
     skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     oof = np.zeros_like(probs_list[0], dtype=np.float64)
     for fit_idx, eval_idx in skf.split(probs_list[0], y):
-        w, space = fit_blend(method, [p[fit_idx] for p in probs_list], y[fit_idx])
-        oof[eval_idx] = combine([p[eval_idx] for p in probs_list], w, space)
-    return _macro_f1(y, oof)
+        if method == "stacker":
+            clf = fit_stacker([p[fit_idx] for p in probs_list], y[fit_idx], seed=seed)
+            oof[eval_idx] = clf.predict_proba(_stacker_features([p[eval_idx] for p in probs_list]))
+        else:
+            w, space = fit_blend(method, [p[fit_idx] for p in probs_list], y[fit_idx])
+            oof[eval_idx] = combine([p[eval_idx] for p in probs_list], w, space)
+    return _macro_f1(y, oof), oof
 
 
 def _dist(preds: np.ndarray) -> dict[str, float]:
@@ -205,20 +235,28 @@ def run_full(prior_match: bool) -> None:
     locked = json.loads(locked_path.read_text(encoding="utf-8"))
 
     test_list: list[np.ndarray] = []
+    base_test_list: list[np.ndarray] = []
     sources: dict[str, str] = {}
+    temps = locked.get("temperatures", {})
     for tag in locked["models"]:
         full_p = PATHS.preds_dir / f"{tag}_full_test_probs.npy"
         base_p = PATHS.preds_dir / f"{tag}_test_probs.npy"
+        base_arr = np.load(base_p)
+        base_test_list.append(base_arr)
         if full_p.exists():
-            test_list.append(np.load(full_p))
+            arr = np.load(full_p)
             sources[tag] = "train+dev"
         else:
             logger.warning("No full-data probs for %s; falling back to train-only model.", tag)
-            test_list.append(np.load(base_p))
+            arr = base_arr
             sources[tag] = "train-only"
+        if tag in temps:
+            arr = apply_temperature(arr, float(temps[tag]))
+        test_list.append(arr)
     for tag, src in sources.items():
         logger.info("Component %-46s | %s", tag, src)
 
+    shift_diag = calibration_shift_check(locked["models"], base_test_list, test_list)
     test_blend = combine(test_list, np.asarray(locked["ensemble_weights"]), locked["blend_space"])
     if prior_match:
         y_all = np.array(
@@ -243,6 +281,7 @@ def run_full(prior_match: bool) -> None:
         "prior_match": prior_match,
         "test_class_multipliers": [float(w) for w in cls_w],
         "test_pred_distribution": _dist(test_preds),
+        "calibration_shift_check": shift_diag,
     }
     (PATHS.artifacts_dir / "locked_ensemble_full_config.json").write_text(
         json.dumps(full_cfg, indent=2), encoding="utf-8"
@@ -263,6 +302,11 @@ def main() -> None:
         "--prior-match",
         action="store_true",
         help="Label-free test threshold adjustment so predicted class mix follows the train prior.",
+    )
+    ap.add_argument(
+        "--calibrate",
+        action="store_true",
+        help="Fit per-model temperature scaling on dev before blending.",
     )
     ap.add_argument(
         "--predict-test", action="store_true", help="Write test_predictions.csv & score."
@@ -287,17 +331,48 @@ def main() -> None:
     for tag, vp in zip(tags, val_list, strict=True):
         logger.info("Component %-46s | Dev raw Macro-F1 = %.4f", tag, _macro_f1(y_val, vp))
 
+    temperatures: dict[str, float] = {}
+    if args.calibrate:
+        cal_val: list[np.ndarray] = []
+        cal_test: list[np.ndarray] = []
+        for tag, vp, tp in zip(tags, val_list, test_list, strict=True):
+            t_val, ece_b, ece_a = fit_temperature(vp, y_val)
+            temperatures[tag] = round(t_val, 4)
+            logger.info("Calibrate %-46s | T=%.3f | ECE %.4f -> %.4f", tag, t_val, ece_b, ece_a)
+            cal_val.append(apply_temperature(vp, t_val))
+            cal_test.append(apply_temperature(tp, t_val))
+        val_list, test_list = cal_val, cal_test
+
+    diversity = pairwise_diversity_report(tags, val_list)
+
     # ---- Honest blend selection via CV on dev --------------------------------
     methods = list(BLEND_METHODS) if args.blend == "auto" else [args.blend]
-    cv_scores = {m: cv_blend_score(m, val_list, y_val) for m in methods}
+    cv_results = {m: cv_blend_score(m, val_list, y_val) for m in methods}
+    cv_scores = {m: res[0] for m, res in cv_results.items()}
     for m, s in cv_scores.items():
         logger.info("Blend %-14s | Dev 5-fold CV OOF Macro-F1 = %.4f", m, s)
     blend = max(cv_scores, key=cv_scores.__getitem__)
+    # Gate stacker on paired bootstrap vs equal-weight geometric mean
+    if blend == "stacker" and "geo" in cv_results:
+        pb = paired_bootstrap(y_val, cv_results["geo"][1].argmax(1), cv_results["stacker"][1].argmax(1))
+        if not pb["accept_90pct"]:
+            logger.info(
+                "Stacker did not pass 90%% paired bootstrap vs geo (p=%.3f); keeping geo.",
+                pb["p_b_beats_a"],
+            )
+            blend = "geo"
     blend_cv_f1 = cv_scores[blend]
     logger.info("Selected blend: %s (CV OOF Macro-F1 = %.4f)", blend, blend_cv_f1)
 
-    ens_w, space = fit_blend(blend, val_list, y_val)
-    val_blend = combine(val_list, ens_w, space)
+    if blend == "stacker":
+        stacker_clf = fit_stacker(val_list, y_val)
+        val_blend = stacker_clf.predict_proba(_stacker_features(val_list))
+        ens_w = np.ones(len(tags)) / len(tags)
+        space = "stacker"
+    else:
+        stacker_clf = None
+        ens_w, space = fit_blend(blend, val_list, y_val)
+        val_blend = combine(val_list, ens_w, space)
     in_sample_f1 = _macro_f1(y_val, val_blend)
     logger.info(
         "Final weights (fit on full dev): %s | in-sample dev Macro-F1 = %.4f (optimistic)",
@@ -347,13 +422,18 @@ def main() -> None:
         "dev_in_sample_macro_f1": summary["macro_f1"],
         "dev_prior_match_diagnostic_macro_f1": round(dev_pm_f1, 4),
         "prior_match": bool(args.prior_match),
+        "temperatures": temperatures,
+        "diversity": diversity,
         "train_prior": {LABELS[i]: round(float(train_prior[i]), 4) for i in range(3)},
     }
 
     out_root = PATHS.root / "test_predictions.csv"
     if args.predict_test:
         test_recs = load_claims("test")
-        test_blend = combine(test_list, ens_w, space)
+        if stacker_clf is not None:
+            test_blend = stacker_clf.predict_proba(_stacker_features(test_list))
+        else:
+            test_blend = combine(test_list, ens_w, space)
         test_cls_w = (
             prior_match_multipliers(test_blend, train_prior) if args.prior_match else final_cls_w
         )

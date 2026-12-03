@@ -61,7 +61,7 @@ def test_numerical_extraction_and_features() -> None:
         ]
     ]
     X = build_feature_matrix(recs, evs, top_k=5)
-    assert X.shape == (1, 33)
+    assert X.shape == (1, 49)
     assert np.all(np.isfinite(X))
 
 
