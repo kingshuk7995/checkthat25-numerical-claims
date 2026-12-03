@@ -158,6 +158,26 @@ uv run python evaluate_t3.py --gold data/English/val_claims_quantemp.json --pred
 uv run python evaluate_t3.py --gold data/English/english_test_gold_labels.json --pred test_predictions.csv
 ```
 
+### Optional Qwen2.5-7B QLoRA Experiment
+
+Use the existing trainer with a smaller training and evaluation batch. First check
+memory and training stability with two optimizer steps (32 microbatches per step):
+
+```powershell
+uv run python -m src.train_qlora --model Qwen/Qwen2.5-7B-Instruct --top-k 3 --max-length 448 --lora-r 16 --epochs 3 --batch-size 1 --eval-batch-size 1 --grad-accum 32 --lr 2e-4 --seed 42 --smoke-steps 2
+```
+
+The smoke check reports peak allocated VRAM and exits without saving an adapter or
+predictions. Remove `--smoke-steps 2` for the train-only dev experiment. FP16 GPUs
+such as T4 use gradient scaling; BF16 GPUs keep the existing precision path.
+
+The normal run writes `qwen2_5_7b_instruct_qlora_r16_rrf_rerank_k3_val_probs.npy`
+and the corresponding `_test_probs.npy` under `artifacts/preds/`, in
+`[True, False, Conflicting]` order. Evaluate its contribution using 5-fold CV on dev
+before adding it to the default ensemble. Once choices are frozen, use `--full-data`
+with the dev-selected epoch count for the final train + dev model. Test labels must
+not be used to choose settings.
+
 ### Reproduce Research Ablations & Diagnostics
 ```powershell
 # Offline Stage-1 vs Stage-2 retrieval evaluation (MRR@1, MRR@5, Hit@5, Exact Num Recall@1/@5)

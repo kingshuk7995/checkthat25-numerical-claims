@@ -1,7 +1,7 @@
-"""4-bit NF4 QLoRA fine-tuning for Qwen2.5 / Qwen3.5 on CheckThat! 2025 Task 3.
+"""4-bit NF4 QLoRA fine-tuning for Qwen2.5 (3B/7B) and Qwen3 on CheckThat! Task 3.
 
 Trains LoRA adapters across all attention + MLP projections while keeping the base LLM
-quantized in 4-bit NF4 (~2.5-3.2 GB weights), optimizing class-weighted Cross-Entropy
+quantized in 4-bit NF4, optimizing class-weighted Cross-Entropy
 directly over the [True, False, Conflicting] verdict token logits.
 """
 
@@ -67,6 +67,8 @@ class QLoRAConfig:
     seed: int = 42
     # Train on train + dev for a fixed number of epochs (no dev-based checkpoint selection).
     full_data: bool = False
+    # Short training check: no checkpoint, evaluation, or prediction export.
+    smoke_steps: int = 0
 
     @property
     def tag(self) -> str:
@@ -76,6 +78,8 @@ class QLoRAConfig:
 
 
 def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
+    if cfg.smoke_steps < 0:
+        raise ValueError("smoke_steps must be nonnegative")
     set_seed(cfg.seed)
     PATHS.ensure_dirs()
     device, dtype = configure_torch_blackwell()
@@ -181,6 +185,8 @@ def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
         weight_decay=cfg.weight_decay,
         fused=(device.type == "cuda"),
     )
+    # T4 uses fp16 rather than bf16 and needs gradient scaling.
+    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and dtype == torch.float16))
     steps_per_epoch = math.ceil(len(tr_loader) / cfg.grad_accum_steps)
     total_steps = steps_per_epoch * cfg.epochs
     scheduler = get_cosine_schedule_with_warmup(
@@ -190,9 +196,11 @@ def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
     )
 
     ckpt_dir = PATHS.checkpoints_dir / cfg.tag
-    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    if not cfg.smoke_steps:
+        ckpt_dir.mkdir(parents=True, exist_ok=True)
     best_f1 = -1.0
     best_val_probs: np.ndarray | None = None
+    optimizer_steps = 0
 
     for epoch in range(1, cfg.epochs + 1):
         model.train()
@@ -214,14 +222,38 @@ def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
                 logits = model(**batch, use_cache=False).logits[:, -1, label_ids]
                 loss = criterion(logits.float(), labels) / cfg.grad_accum_steps
 
-            loss.backward()
+            if not torch.isfinite(loss):
+                raise FloatingPointError("Non-finite QLoRA training loss")
+            scaler.scale(loss).backward()
             running_loss += float(loss.item()) * cfg.grad_accum_steps
 
             if step % cfg.grad_accum_steps == 0 or step == len(tr_loader):
+                scaler.unscale_(optimizer)
                 nn.utils.clip_grad_norm_(trainable_params, 1.0)
-                optimizer.step()
-                scheduler.step()
+                previous_scale = scaler.get_scale()
+                scaler.step(optimizer)
+                scaler.update()
+                if scaler.get_scale() >= previous_scale:
+                    scheduler.step()
+                    optimizer_steps += 1
                 optimizer.zero_grad(set_to_none=True)
+                if cfg.smoke_steps and optimizer_steps >= cfg.smoke_steps:
+                    peak_gb = (
+                        torch.cuda.max_memory_allocated() / 1024**3 if device.type == "cuda" else 0.0
+                    )
+                    logger.info(
+                        "Smoke check passed: %d optimizer steps; peak allocated VRAM %.2f GiB",
+                        optimizer_steps,
+                        peak_gb,
+                    )
+                    return {
+                        "name": cfg.tag,
+                        "smoke_steps": optimizer_steps,
+                        "peak_vram_gib": peak_gb,
+                    }
+
+        if cfg.smoke_steps:
+            continue
 
         avg_loss = running_loss / max(len(tr_loader), 1)
         if cfg.full_data:
@@ -247,6 +279,9 @@ def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
             best_val_probs = val_probs
             model.save_pretrained(ckpt_dir)
             logger.info("Saved new best QLoRA adapter to %s (dev_macro_f1=%.4f)", ckpt_dir, best_f1)
+
+    if cfg.smoke_steps:
+        raise RuntimeError("Training ended before the requested smoke steps completed")
 
     if cfg.full_data:
         model.save_pretrained(ckpt_dir)
@@ -297,7 +332,14 @@ def main() -> None:
     ap.add_argument("--lora-dropout", type=float, default=0.05)
     ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--batch-size", type=int, default=4)
+    ap.add_argument("--eval-batch-size", type=int, default=8)
     ap.add_argument("--grad-accum", type=int, default=8)
+    ap.add_argument(
+        "--smoke-steps",
+        type=int,
+        default=0,
+        help="Exit after this many optimizer steps without saving outputs (0 = normal training).",
+    )
     ap.add_argument("--lr", type=float, default=2e-4)
     ap.add_argument("--weight-decay", type=float, default=0.01)
     ap.add_argument("--seed", type=int, default=42)
@@ -317,7 +359,9 @@ def main() -> None:
         lora_dropout=args.lora_dropout,
         epochs=args.epochs,
         batch_size=args.batch_size,
+        eval_batch_size=args.eval_batch_size,
         grad_accum_steps=args.grad_accum,
+        smoke_steps=args.smoke_steps,
         lr=args.lr,
         weight_decay=args.weight_decay,
         seed=args.seed,
