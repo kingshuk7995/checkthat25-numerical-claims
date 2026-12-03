@@ -116,6 +116,8 @@ This project directly applies core Information Retrieval principles covered in t
 uv sync
 uv run pre-commit install
 uv run python scripts/fetch_data.py
+# Or also pull cached retrieval, NLI, and model probability artifacts into artifacts/:
+uv run python scripts/fetch_data.py --with-artifacts
 ```
 
 ### Reproduce the Full 5-Model Pipeline (End-to-End)
