@@ -1,0 +1,20 @@
+{
+  "stage1a_bm25": {
+    "mrr@1": 0.8256,
+    "mrr@5": 0.8849,
+    "hit@5": 0.9682,
+    "hit@10": 0.9851,
+    "top1_doc_overlap": 0.5799,
+    "num_recall@1": 0.3795,
+    "num_recall@5": 0.5662
+  },
+  "stage1b_rrf": {
+    "mrr@1": 0.811,
+    "mrr@5": 0.8747,
+    "hit@5": 0.9676,
+    "hit@10": 0.9851,
+    "top1_doc_overlap": 0.5667,
+    "num_recall@1": 0.3486,
+    "num_recall@5": 0.5495
+  }
+}

@@ -8,7 +8,7 @@ Our pipeline never reads the `doc` field as model input (it is not even loaded b
 
 1. **Stage 1: number-preserving BM25 + Reciprocal Rank Fusion (RRF)** (`src/retrieval.py`):
    - Indexes all 426,740 snippets with `bm25s` (Lucene BM25, $k_1 = 1.5, b = 0.75$, English stopwords + Snowball stemming).
-   - Normalizes comma-formatted numbers (`40,000` $\rightarrow$ `40000`) while keeping decimals, percentages, and years as tokens.
+   - Normalizes comma-formatted numbers (`40,000` $\rightarrow$ `40000`) and keeps decimals (`4.5`) and years (`2020`) as single tokens. For percentages the number is kept and the `%` sign is dropped by the tokenizer (`4.5%` $\rightarrow$ `4.5`).
    - Retrieves the top 50 passages for the full claim ($w = 2.0$) and the top 20 for each provided decomposed sub-question ($w = 1.0$), and fuses them with weighted RRF ($k = 60$) into 30 candidates.
 2. **Stage 2: cross-encoder reranking** (`src/retrieval.py`):
    - Reranks the 30 RRF candidates with `BAAI/bge-reranker-base` (`max_length=384`, `bf16`) and keeps the top 10; verifiers read the top $K$ of these ($K = 3$ or $5$, see below).
@@ -21,7 +21,7 @@ Our pipeline never reads the `doc` field as model input (it is not even loaded b
    - Members: Qwen3-4B QLoRA, Qwen2.5-3B QLoRA, `roberta-large-mnli`, `roberta-base`, and LightGBM.
    - 30 candidate recipes: per-model temperature calibration {off, on} × blend {arithmetic mean, geometric mean, simplex-optimized weights, optimized log-space weights, logistic-regression stacker} × decision rule {argmax, fitted per-class multipliers, label-free prior matching to the train label mix}.
    - Each recipe is scored by **nested 5-fold cross-validation on dev, repeated 5 times**. Everything a recipe fits (temperatures, weights, stacker, multipliers) is fitted on the 4 training folds only. The recipe is chosen with the **one-standard-error rule**: the simplest recipe whose mean CV Macro-F1 is within one standard error of the best.
-   - Best recipe: calibrated stacker + multipliers, CV `0.6267` (SE `0.0064`). Selected: **uncalibrated optimized log-space weights with plain argmax**, CV `0.6205` (SE `0.0090`), which is within one SE and fits far fewer components. Prior matching never beat argmax on dev, so it is not used. The full candidate table is stored in `artifacts/locked_ensemble_config.json`.
+   - Best recipe: calibrated stacker + multipliers, CV `0.6267` (SE `0.0064`). Selected: **uncalibrated optimized log-space weights with plain argmax**, CV `0.6205` (SE `0.0090`), which is within one SE and fits far fewer components. On dev, prior matching helped some blends (uncalibrated stacker `0.6166` → `0.6225`) and hurt others (uncalibrated `optimized_geo` `0.6205` → `0.6167`). No prior-matching recipe was selected. The full candidate table is stored in `artifacts/locked_ensemble_config.json`.
 5. **Final retraining on train + dev** (`--full-data` in `main.py --stage train/baseline` and `src/train_qlora.py`; `src/ensemble.py --full`):
    - After the recipe was fixed on dev, all 5 members were retrained on train + dev (9,935 + 3,084 = 13,019 claims) with the same hyperparameters for the same fixed number of epochs, keeping the last epoch (no held-out set remains for checkpoint selection). LightGBM reuses its 424 train-CV boosting rounds.
    - `src/ensemble.py --full` applies the locked recipe without re-tuning and scores test once. These models have no dev scores because dev is in their training data.
@@ -31,22 +31,27 @@ Our pipeline never reads the `doc` field as model input (it is not even loaded b
 All numbers below were re-checked against the saved outputs: test scores with `evaluate_t3.py` on the saved prediction CSVs or on the argmax of the saved probabilities in `artifacts/preds/`, retrieval numbers with `src/eval_retrieval.py` on the cached runs in `artifacts/retrieval/`.
 
 ### Retrieval: Stage 1 vs. Stage 2 (Dev, $N = 3,084$)
-Computed offline with `src/eval_retrieval.py`. The QuanTemp files have no relevance judgments, so a passage is counted as **relevant** when it overlaps the claim's fact-checking article (`doc`): at least 35% of its tokens appear in the article and at least 20% of its non-claim tokens are article tokens that are not in the claim. `doc` is used only for this offline measurement, never as model input. MRR@1 and MRR@5 are therefore proxy metrics. **They cannot be computed on test**, because the test files (`test_set_english_claim.json`, `english_test_gold_labels.json`) contain no `doc` field and no other relevance labels, so the test columns of the brief's MRR table are N/A.
+Computed offline with `src/eval_retrieval.py` on the cached runs in `artifacts/retrieval/` (results in `artifacts/retrieval_eval_dev_<mode>.json`). The QuanTemp files have no relevance judgments, so a passage is counted as **relevant** when it overlaps the claim's fact-checking article (`doc`): at least 35% of its tokens appear in the article and at least 20% of its non-claim tokens are article tokens that are not in the claim. `doc` is used only for this offline measurement, never as model input. MRR@1 and MRR@5 are therefore proxy metrics. **They cannot be computed on test**, because the test files (`test_set_english_claim.json`, `english_test_gold_labels.json`) contain no `doc` field and no other relevance labels, so the test columns of the brief's MRR table are N/A.
 
-| Retrieval stage (ordering of the same 30 candidates) | MRR@1 (dev) | MRR@5 (dev) | Hit@5 | Top-1 doc overlap | Exact num. recall@1 | Exact num. recall@5 | MRR@1/@5 (test) |
+Each run caches its final top 10 passages per claim, and every metric is computed on that list. Rows marked ↳ are not separate runs: they re-order the same 10 passages of the run above them by a different score.
+
+| Retrieval run (top 10 per claim) | MRR@1 (dev) | MRR@5 (dev) | Hit@5 | Top-1 doc overlap | Exact num. recall@1 | Exact num. recall@5 | MRR@1/@5 (test) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Stage 1a: BM25 score order | 0.8388 | 0.8952 | 0.9731 | 0.5838 | 40.52% | 61.35% | N/A |
-| Stage 1a (ablation): BM25 without numbers in the query\* | 0.8184 | 0.8818 | 0.9718 | — | 24.25% | 40.44% | N/A |
-| Stage 1b: BM25 + sub-question RRF | 0.8268 | 0.8872 | 0.9731 | 0.5753 | 38.93% | 60.31% | N/A |
-| Stage 1b (ablation): dual-query BM25 RRF (with + without numbers)\* | 0.8191 | 0.8828 | 0.9731 | — | 31.07% | 47.30% | N/A |
-| Stage 1c: BM25 + RM3 pseudo-relevance feedback (`prf_rrf`) | 0.8184 | 0.8780 | 0.9650 | — | 38.25% | 54.43% | N/A |
-| Stage 1d: hybrid dense (`BAAI/bge-base-en-v1.5`) + BM25 RRF (`dense_rrf_rerank`) | **0.8541** | **0.9059** | **0.9737** | 0.5891 | 42.70% | 62.04% | N/A |
-| **Stage 2 (used by the system): BM25 RRF + `BAAI/bge-reranker-base`** | 0.8226 | 0.8855 | 0.9731 | 0.5648 | **44.93%** | 64.31% | N/A |
-| Stage 2 (hybrid): dense + BM25 RRF + `BAAI/bge-reranker-base` | 0.8161 | 0.8809 | 0.9698 | 0.5588 | 43.85% | **64.43%** | N/A |
+| Stage 1: BM25 + sub-question RRF, RRF order (`rrf`) | 0.8110 | 0.8747 | 0.9676 | 0.5667 | 34.86% | 54.95% | N/A |
+| ↳ same 10 passages, ordered by BM25 score | 0.8256 | 0.8849 | 0.9682 | 0.5799 | 37.95% | 56.62% | N/A |
+| Stage 1 + RM3 pseudo-relevance feedback in the fusion (`prf_rrf`), RRF order | 0.8210 | 0.8827 | 0.9708 | 0.5743 | 36.21% | 54.88% | N/A |
+| **Stage 2 (used by the system): RRF top 30 → `BAAI/bge-reranker-base` top 10 (`rrf_rerank`)** | **0.8226** | **0.8855** | **0.9731** | 0.5648 | **44.93%** | 64.31% | N/A |
+| ↳ same 10 passages, ordered by BM25 score | 0.8388 | 0.8952 | 0.9731 | 0.5838 | 40.52% | 61.35% | N/A |
+| Hybrid Stage 2: dense (`BAAI/bge-base-en-v1.5`) + BM25 RRF top 30 → reranker top 10 (`dense_rrf_rerank`) | 0.8161 | 0.8809 | 0.9698 | 0.5588 | 43.85% | **64.43%** | N/A |
+| ↳ same 10 passages, ordered by the fused dense + BM25 RRF score | 0.8541 | 0.9059 | 0.9737 | 0.5891 | 42.70% | 62.04% | N/A |
+| Exploratory\*: BM25 without numbers in the query | 0.8184 | 0.8818 | 0.9718 | — | 24.25% | 40.44% | N/A |
+| Exploratory\*: dual-query BM25 RRF (with + without numbers) | 0.8191 | 0.8828 | 0.9731 | — | 31.07% | 47.30% | N/A |
 
-\* Exploratory runs whose retrieval caches and code paths are no longer in the repository; they cannot be re-run from this code.
+\* Produced by earlier code whose retrieval caches and code paths are no longer in the repository. They cannot be re-run, and their candidate lists may differ from the runs above, so compare them only with each other.
 
-*Reading the table*: Hit@5 is high (97.3%) for every variant, and our retriever covers every claim (no empty evidence lists, against 154 empty dev claims in the provided mapping). Removing numbers from the BM25 query sharply lowers exact-number recall (`NumRec@5` `61.35%` → `40.44%`), so numbers act as high-IDF anchors rather than noise. RM3 PRF causes query drift (`NumRec@5` `54.43%`). The cross-encoder **lowers** the proxy MRR slightly (`0.8952` → `0.8855` MRR@5) but brings more passages containing the claim's exact numbers to the top (`NumRec@1` `40.5%` → `44.9%`). The proxy rewards lexical overlap with the article, which favours BM25 ordering, so these two signals disagree. The hybrid dense run has the best proxy MRR but was evaluated after the verifiers had been trained on `rrf_rerank` evidence, so it was not adopted. Dev error analysis (`src/error_analysis.py` on the final dev predictions) gives `0.6272` Macro-F1 on the 3,001 Hit@5 claims vs. `0.5526` on the 83 Miss@5 claims, and 78% of all errors lie on the `True ↔ Conflicting` and `False ↔ Conflicting` boundaries. Verdict reasoning, not recall, is the main bottleneck.
+*Reading the table*: Stage 2 improves every proxy metric over the Stage-1 RRF ranking (MRR@1 `0.8110` → `0.8226`, MRR@5 `0.8747` → `0.8855`, Hit@5 `96.8%` → `97.3%`), and it brings many more passages that contain the claim's exact numbers to the top (`NumRec@1` `34.9%` → `44.9%`, `NumRec@5` `55.0%` → `64.3%`). The ↳ rows show where this gain comes from. Within the reranker's own 10 passages, plain BM25 order gets a higher proxy MRR than the reranker's order (`0.8952` vs `0.8855`), because the proxy rewards lexical overlap with the article. So the reranker helps mainly by choosing *which* 10 of the 30 candidates to keep (only about half of them are in the RRF top 10). Adding RM3 PRF to the fusion changes little (MRR@5 `0.8827` vs `0.8747`, `NumRec@5` `54.9%` vs `55.0%`). The full hybrid dense pipeline does not beat `rrf_rerank` (MRR@5 `0.8809` vs `0.8855`). It was also evaluated after the verifiers had been trained on `rrf_rerank` evidence, so it was not adopted. The exploratory query without numbers had the lowest exact-number recall of any run (`NumRec@5` `40.4%`), which suggests numbers act as high-IDF anchors rather than noise. Our retriever covers every claim (no empty evidence lists, against 154 empty dev claims in the provided mapping). Dev error analysis (`src/error_analysis.py` on the final dev predictions) gives `0.6272` Macro-F1 on the 3,001 Hit@5 claims vs. `0.5526` on the 83 Miss@5 claims, and 78% of all errors lie on the `True ↔ Conflicting` and `False ↔ Conflicting` boundaries. Verdict reasoning, not recall, is the main bottleneck.
+
+*Correction.* An earlier version of this table labelled the ↳ re-orderings of the reranker's 10 passages as "Stage 1" and concluded that the cross-encoder lowers the proxy MRR. That comparison held the passage set fixed to the reranker's choice. The `rrf` rows above are the actual Stage-1 output.
 
 ### Does reranking help verification? (Dev, end-task ablation)
 To test Stage 2 on the task itself rather than on the proxy, `roberta-base` was trained twice with identical settings (`k=5`, `len=512`, 4 epochs, seed 42, epoch picked on dev). Only the evidence differed: the top 5 passages after Stage 2 reranking (`rrf_rerank`), or the top 5 of the same RRF candidate list without reranking (`rrf`).
@@ -90,13 +95,13 @@ Single models are scored by argmax and trained on **train only**, with the epoch
 † Boosting rounds chosen by 5-fold CV inside train, so this dev score is unbiased. An earlier 33-feature LightGBM without the structured-quantity and NLI features scored `0.5137` on dev; the current code no longer produces it.
 ‡ In-sample dev score after the class multipliers.
 § Not measurable: dev is part of these models' training data.
-‖ 5-fold dev CV OOF Macro-F1 with per-model temperature scaling. Temperature scaling roughly halves dev ECE (`roberta-large-mnli` `0.0676` → `0.0324`, `Qwen2.5-3B` `0.0428` → `0.0247`).
+‖ 5-fold dev CV OOF Macro-F1 with per-model temperature scaling. Temperature scaling roughly halves dev ECE (`roberta-large-mnli` `0.0676` → `0.0324`, `Qwen2.5-3B` `0.0428` → `0.0247`; in-sample, because the temperatures are fitted and measured on all of dev).
 ¶ Recorded during development with the previous LightGBM member, whose rounds were picked by early stopping on dev, so their dev numbers are slightly optimistic. Several of these were scored on test while choices were still being made (see "Protocol notes"). They are kept for transparency, not as results.
 \*\* Mean nested-CV Macro-F1 (5 folds × 5 repeats, SE `0.0090`). The per-class columns are the recipe refitted on all of dev (in-sample Macro-F1 `0.6277`).
 
 **Final test result** (`test_predictions.csv`, $N = 3,656$, official scorer, scored once after the recipe was locked): **Macro-F1 = `0.5730`** (95% bootstrap CI `[0.5545, 0.5915]`, `src/bootstrap.py`), per-class F1 **True** = `0.5149`, **False** = `0.8134`, **Conflicting** = `0.3908`, accuracy = `69.23%`. The best single model on test is Qwen3-4B QLoRA (`0.5538` train-only).
 
-**Why the strict system scores lower on test than the test-informed variant** (`0.5730` vs. `0.6001`; paired bootstrap, the difference is significant). Dev cross-validation favoured fitted weights, which put 43% of the weight on Qwen2.5-3B. That member got worse after retraining on train + dev (see the retraining table below), which dev cannot detect because dev is then part of training. The strict recipe also has no correction for the test shift toward `False` (it predicts `Conflicting` for 16.4% of test claims against 18.2% gold, and `True` recall drops to `0.42`). Prior matching corrects that shift on test but did not help on dev, so the strict protocol does not use it. The gap is the measured cost of choosing on dev alone when test is distributed differently from dev.
+**Why the strict system scores lower on test than the test-informed variant** (`0.5730` vs. `0.6001`; paired bootstrap, the difference is significant). Dev cross-validation favoured fitted weights, which put 43% of the weight on Qwen2.5-3B. That member got worse after retraining on train + dev (see the retraining table below), which dev cannot detect because dev is then part of training. The strict recipe also has no correction for the test shift toward `False` (it predicts `Conflicting` for 16.4% of test claims against 18.2% gold, and `True` recall drops to `0.42`). Prior matching corrects that shift on test but lowered the selected blend's dev CV score (`0.6205` → `0.6167`), so the strict protocol does not use it. The gap is the measured cost of choosing on dev alone when test is distributed differently from dev.
 
 #### Protocol notes (honest disclosure)
 - **How the final number was produced.** The selection rule (nested 5×5-fold dev CV, one-standard-error rule, 30 candidate recipes, `src/select_final.py`) was written down before the final scoring. The selected recipe was locked in `artifacts/locked_ensemble_config.json` using dev only, then applied once to the retrained members and scored once on test (`0.5730`). No test result was used to change it.
@@ -145,7 +150,7 @@ uv run python scripts/fetch_data.py
 uv run python scripts/fetch_data.py --with-artifacts
 ```
 
-The repository already tracks every saved model probability file (`artifacts/preds/*.npy`, about 1.4 MB) and the locked ensemble configs (`artifacts/*.json`), so option A and every model-level number in Section 3 can be checked from a fresh clone plus the dataset, without a GPU or the large caches.
+The repository already tracks every saved model probability file (`artifacts/preds/*.npy`, about 1.4 MB) and the locked ensemble configs (`artifacts/*.json`), so option A and every model-level number in Section 3 can be checked from a fresh clone plus the dataset, without a GPU or the large caches. The Drive artifacts folder may also contain files under `preds/`. After `--with-artifacts`, run `git status artifacts/` and restore any changed tracked file with `git checkout -- artifacts/` so option A uses the committed probabilities.
 
 ### A. Reproduce the final predictions from cached probabilities (CPU, minutes)
 Needs only the dataset (`fetch_data.py`) and the tracked `artifacts/preds/`. This reproduces `test_predictions.csv` exactly (Macro-F1 `0.5730`) and `predictions/dev_predictions.csv` (in-sample dev `0.6277`):
@@ -155,7 +160,7 @@ uv run python -m src.ensemble --full # apply the locked recipe to the train+dev 
 uv run python evaluate_t3.py --gold data/English/val_claims_quantemp.json --pred predictions/dev_predictions.csv
 uv run python evaluate_t3.py --gold data/English/english_test_gold_labels.json --pred test_predictions.csv
 ```
-`src/select_final.py` never reads test labels. Only `--full` and the explicit `evaluate_t3.py` calls score test. `uv run pytest -q tests` includes a test that re-derives `test_predictions.csv` from the cached probabilities and the locked recipe.
+`src/select_final.py` never reads test labels. Only `--full` and the explicit `evaluate_t3.py` calls score test. `uv run pytest -q tests` includes tests that re-derive `test_predictions.csv` and `predictions/dev_predictions.csv` from the cached probabilities and the locked recipe, and that check the submission file against the format in the brief.
 
 ### B. Reproduce the full 5-model pipeline from scratch (GPU, hours)
 `bash scripts/reproduce.sh --full` runs these steps:
@@ -219,6 +224,8 @@ not be used to choose settings. No results from this 7B experiment are reported 
 ```powershell
 # Offline retrieval evaluation (writes artifacts/retrieval_eval_dev_<mode>.json)
 uv run python -m src.eval_retrieval --retrieval-mode rrf_rerank
+# Stage 1 alone needs the `rrf` cache (main.py --stage retrieve --retrieval-mode rrf)
+uv run python -m src.eval_retrieval --retrieval-mode rrf
 
 # RM3 pseudo-relevance feedback and hybrid dense retrieval ablations
 uv run python main.py --stage retrieve --retrieval-mode prf_rrf

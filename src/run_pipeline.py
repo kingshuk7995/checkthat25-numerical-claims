@@ -135,9 +135,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["retrieve", "nli", "baseline", "train", "mil", "eval-dev", "predict-test", "all"],
         required=True,
         help=(
-            "Pipeline stage. 'eval-dev'/'predict-test' (and 'all') are the legacy v1 two-model "
-            "blend and overwrite test_predictions.csv; the final 5-model system is built with "
-            "`python -m src.ensemble` (see README)."
+            "Pipeline stage. 'all' runs retrieve, nli, baseline and train. 'eval-dev' and "
+            "'predict-test' are the legacy v1 two-model blend and overwrite "
+            "test_predictions.csv and predictions/dev_predictions.csv, so they only run when "
+            "requested explicitly; the final 5-model system is built with "
+            "`python -m src.select_final` and `python -m src.ensemble --full` (see README)."
         ),
     )
     ap.add_argument(
@@ -258,13 +260,15 @@ def main(argv: list[str] | None = None) -> None:
             )
         )
 
-    if args.stage in ("eval-dev", "all"):
+    # The legacy v1 stages are deliberately not part of "all": they would overwrite the
+    # final system's prediction files.
+    if args.stage == "eval-dev":
         stage_eval_dev(
             primary_tag=verifier_cfg.tag,
             secondary_tag=f"lgbm_{args.retrieval_mode}",
         )
 
-    if args.stage in ("predict-test", "all"):
+    if args.stage == "predict-test":
         stage_predict_test(run_scorer=True)
 
 

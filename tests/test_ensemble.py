@@ -101,3 +101,43 @@ def test_final_test_predictions_reproduce_from_saved_probs() -> None:
     committed = pd.read_csv(PATHS.root / "test_predictions.csv")
     assert list(committed["index"]) == list(range(len(preds)))
     assert committed["verdict"].tolist() == preds
+
+
+def test_dev_predictions_reproduce_from_saved_probs() -> None:
+    """Re-derive predictions/dev_predictions.csv from the train-only dev probabilities."""
+    locked_path = PATHS.artifacts_dir / "locked_ensemble_config.json"
+    needed = [PATHS.preds_dir / f"{t}_val_probs.npy" for t in DEFAULT_MODELS]
+    dev_csv = PATHS.public_preds_dir / "dev_predictions.csv"
+    if not locked_path.exists() or not dev_csv.exists() or not all(p.exists() for p in needed):
+        pytest.skip("saved dev probabilities or locked config not available")
+    from src.calibrate import apply_temperature
+
+    locked = json.loads(locked_path.read_text(encoding="utf-8"))
+    if locked["blend_space"] == "stacker" or locked.get("prior_match"):
+        pytest.skip("extend this test for stacker / prior-matching recipes")
+    temps = locked.get("temperatures", {})
+    probs = [
+        apply_temperature(np.load(p), float(temps[t])) if t in temps else np.load(p)
+        for t, p in zip(DEFAULT_MODELS, needed, strict=True)
+    ]
+    blend = combine(probs, np.asarray(locked["ensemble_weights"]), locked["blend_space"])
+    preds = apply_class_multipliers(blend, np.asarray(locked["class_multipliers"]))
+    committed = pd.read_csv(dev_csv)
+    assert committed["verdict"].tolist() == [ID2LABEL[int(i)] for i in preds]
+
+
+def test_submission_files_follow_the_brief_format() -> None:
+    """test_predictions.csv: header, 3,656 rows in test-file order, valid verdicts."""
+    root_csv = PATHS.root / "test_predictions.csv"
+    copy_csv = PATHS.public_preds_dir / "test_predictions.csv"
+    if not root_csv.exists():
+        pytest.skip("test_predictions.csv not available")
+    df = pd.read_csv(root_csv)
+    assert list(df.columns) == ["index", "claim", "verdict"]
+    assert list(df["index"]) == list(range(3656))
+    assert set(df["verdict"]) <= {"True", "False", "Conflicting"}
+    if copy_csv.exists():
+        assert root_csv.read_bytes() == copy_csv.read_bytes()
+    if PATHS.test_claims.exists():
+        test = json.loads(PATHS.test_claims.read_text(encoding="utf-8"))
+        assert df["claim"].tolist() == [c["claim"] for c in test]

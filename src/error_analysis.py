@@ -13,7 +13,7 @@ from sklearn.metrics import confusion_matrix, f1_score
 
 from src.config import LABELS, PATHS
 from src.data import load_claims, normalize_label
-from src.eval_retrieval import _tokens
+from src.eval_retrieval import _tokens, is_relevant
 from src.postprocess import taxonomy_error_analysis
 from src.retrieval import load_retrieved, retrieval_cache_path
 
@@ -39,13 +39,9 @@ def run_error_analysis(
         doc_toks = _tokens(row.get("doc", ""))
         claim_toks = _tokens(row["claim"])
         novel_doc = doc_toks - claim_toks
-        for cand in cands[:5]:
-            ct = _tokens(cand["text"])
-            ov = len(ct & doc_toks) / max(len(ct), 1)
-            nov = len(ct & novel_doc) / max(len(ct - claim_toks), 1)
-            if ov >= 0.35 and nov >= 0.20:
-                hit_mask[i] = True
-                break
+        hit_mask[i] = any(
+            is_relevant(c["text"], doc_toks, claim_toks, novel_doc) for c in cands[:5]
+        )
 
     def _slice_stats(mask: np.ndarray) -> dict[str, Any]:
         if not np.any(mask):

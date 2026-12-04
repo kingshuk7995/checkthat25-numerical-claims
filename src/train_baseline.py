@@ -155,6 +155,8 @@ def train_ir_lgbm_baseline(
         "learning_rate": 0.03,
         "num_leaves": 31,
         "subsample_for_bin": 50000,
+        # Row bagging is inactive: LightGBM applies `subsample` only when `subsample_freq`
+        # > 0, which is not set. Left unchanged so the saved lgbm_* probabilities reproduce.
         "subsample": 0.8,
         "colsample_bytree": 0.8,
         "min_child_samples": 30,
