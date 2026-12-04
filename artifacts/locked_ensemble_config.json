@@ -1,0 +1,278 @@
+{
+  "selection": "strict nested CV on dev, 5 folds x 5 repeats, one-standard-error rule",
+  "models": [
+    "qwen3_4b_qlora_r16_rrf_rerank_k5",
+    "qwen2_5_3b_instruct_qlora_r16_rrf_rerank_k3",
+    "roberta_large_mnli_rrf_rerank_k3",
+    "roberta_base_rrf_rerank_k5",
+    "lgbm_rrf_rerank"
+  ],
+  "calibrate": false,
+  "blend": "optimized_geo",
+  "blend_space": "geo",
+  "decision": "argmax",
+  "prior_match": false,
+  "ensemble_weights": [
+    0.24578273761689912,
+    0.4293469789654856,
+    0.2863646999188952,
+    0.003982997535985135,
+    0.03452258596273496
+  ],
+  "class_multipliers": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "temperatures": {},
+  "dev_cv_macro_f1": 0.6205,
+  "dev_cv_se": 0.009,
+  "dev_in_sample_macro_f1": 0.6277,
+  "train_prior": {
+    "True": 0.1836,
+    "False": 0.5808,
+    "Conflicting": 0.2356
+  },
+  "candidates": [
+    {
+      "calibrate": true,
+      "blend": "stacker",
+      "decision": "multipliers",
+      "cv_macro_f1": 0.6267,
+      "se": 0.0064,
+      "complexity": 4
+    },
+    {
+      "calibrate": false,
+      "blend": "stacker",
+      "decision": "multipliers",
+      "cv_macro_f1": 0.6263,
+      "se": 0.0072,
+      "complexity": 3
+    },
+    {
+      "calibrate": true,
+      "blend": "optimized_geo",
+      "decision": "argmax",
+      "cv_macro_f1": 0.6227,
+      "se": 0.0091,
+      "complexity": 2
+    },
+    {
+      "calibrate": false,
+      "blend": "stacker",
+      "decision": "prior_match",
+      "cv_macro_f1": 0.6225,
+      "se": 0.0053,
+      "complexity": 3
+    },
+    {
+      "calibrate": true,
+      "blend": "stacker",
+      "decision": "prior_match",
+      "cv_macro_f1": 0.6225,
+      "se": 0.0058,
+      "complexity": 4
+    },
+    {
+      "calibrate": false,
+      "blend": "optimized_geo",
+      "decision": "argmax",
+      "cv_macro_f1": 0.6205,
+      "se": 0.009,
+      "complexity": 1
+    },
+    {
+      "calibrate": true,
+      "blend": "optimized_geo",
+      "decision": "multipliers",
+      "cv_macro_f1": 0.62,
+      "se": 0.009,
+      "complexity": 3
+    },
+    {
+      "calibrate": false,
+      "blend": "optimized_geo",
+      "decision": "multipliers",
+      "cv_macro_f1": 0.6189,
+      "se": 0.0093,
+      "complexity": 2
+    },
+    {
+      "calibrate": true,
+      "blend": "optimized_geo",
+      "decision": "prior_match",
+      "cv_macro_f1": 0.6186,
+      "se": 0.0084,
+      "complexity": 3
+    },
+    {
+      "calibrate": true,
+      "blend": "geo",
+      "decision": "multipliers",
+      "cv_macro_f1": 0.6184,
+      "se": 0.009,
+      "complexity": 2
+    },
+    {
+      "calibrate": false,
+      "blend": "geo",
+      "decision": "multipliers",
+      "cv_macro_f1": 0.6174,
+      "se": 0.0081,
+      "complexity": 1
+    },
+    {
+      "calibrate": false,
+      "blend": "optimized_geo",
+      "decision": "prior_match",
+      "cv_macro_f1": 0.6167,
+      "se": 0.0081,
+      "complexity": 2
+    },
+    {
+      "calibrate": false,
+      "blend": "stacker",
+      "decision": "argmax",
+      "cv_macro_f1": 0.6166,
+      "se": 0.0082,
+      "complexity": 2
+    },
+    {
+      "calibrate": true,
+      "blend": "stacker",
+      "decision": "argmax",
+      "cv_macro_f1": 0.6162,
+      "se": 0.0084,
+      "complexity": 3
+    },
+    {
+      "calibrate": true,
+      "blend": "geo",
+      "decision": "argmax",
+      "cv_macro_f1": 0.6157,
+      "se": 0.009,
+      "complexity": 1
+    },
+    {
+      "calibrate": true,
+      "blend": "optimized",
+      "decision": "argmax",
+      "cv_macro_f1": 0.615,
+      "se": 0.0098,
+      "complexity": 2
+    },
+    {
+      "calibrate": true,
+      "blend": "geo",
+      "decision": "prior_match",
+      "cv_macro_f1": 0.6148,
+      "se": 0.0088,
+      "complexity": 2
+    },
+    {
+      "calibrate": true,
+      "blend": "optimized",
+      "decision": "prior_match",
+      "cv_macro_f1": 0.6146,
+      "se": 0.0093,
+      "complexity": 3
+    },
+    {
+      "calibrate": false,
+      "blend": "geo",
+      "decision": "argmax",
+      "cv_macro_f1": 0.6139,
+      "se": 0.0087,
+      "complexity": 0
+    },
+    {
+      "calibrate": true,
+      "blend": "optimized",
+      "decision": "multipliers",
+      "cv_macro_f1": 0.6128,
+      "se": 0.0096,
+      "complexity": 3
+    },
+    {
+      "calibrate": false,
+      "blend": "mean",
+      "decision": "multipliers",
+      "cv_macro_f1": 0.6124,
+      "se": 0.0084,
+      "complexity": 1
+    },
+    {
+      "calibrate": false,
+      "blend": "geo",
+      "decision": "prior_match",
+      "cv_macro_f1": 0.6119,
+      "se": 0.0082,
+      "complexity": 1
+    },
+    {
+      "calibrate": false,
+      "blend": "optimized",
+      "decision": "multipliers",
+      "cv_macro_f1": 0.6115,
+      "se": 0.009,
+      "complexity": 2
+    },
+    {
+      "calibrate": true,
+      "blend": "mean",
+      "decision": "prior_match",
+      "cv_macro_f1": 0.6115,
+      "se": 0.0083,
+      "complexity": 2
+    },
+    {
+      "calibrate": false,
+      "blend": "mean",
+      "decision": "prior_match",
+      "cv_macro_f1": 0.6103,
+      "se": 0.0088,
+      "complexity": 1
+    },
+    {
+      "calibrate": false,
+      "blend": "optimized",
+      "decision": "argmax",
+      "cv_macro_f1": 0.6101,
+      "se": 0.0094,
+      "complexity": 1
+    },
+    {
+      "calibrate": true,
+      "blend": "mean",
+      "decision": "multipliers",
+      "cv_macro_f1": 0.6101,
+      "se": 0.0093,
+      "complexity": 2
+    },
+    {
+      "calibrate": false,
+      "blend": "optimized",
+      "decision": "prior_match",
+      "cv_macro_f1": 0.6098,
+      "se": 0.0092,
+      "complexity": 2
+    },
+    {
+      "calibrate": false,
+      "blend": "mean",
+      "decision": "argmax",
+      "cv_macro_f1": 0.6082,
+      "se": 0.0084,
+      "complexity": 0
+    },
+    {
+      "calibrate": true,
+      "blend": "mean",
+      "decision": "argmax",
+      "cv_macro_f1": 0.6078,
+      "se": 0.0084,
+      "complexity": 1
+    }
+  ]
+}

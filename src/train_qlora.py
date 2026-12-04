@@ -186,7 +186,9 @@ def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
         fused=(device.type == "cuda"),
     )
     # T4 uses fp16 rather than bf16 and needs gradient scaling.
-    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and dtype == torch.float16))
+    scaler = torch.amp.GradScaler(
+        "cuda", enabled=(device.type == "cuda" and dtype == torch.float16)
+    )
     steps_per_epoch = math.ceil(len(tr_loader) / cfg.grad_accum_steps)
     total_steps = steps_per_epoch * cfg.epochs
     scheduler = get_cosine_schedule_with_warmup(
@@ -239,7 +241,9 @@ def train_qlora(cfg: QLoRAConfig) -> dict[str, Any]:
                 optimizer.zero_grad(set_to_none=True)
                 if cfg.smoke_steps and optimizer_steps >= cfg.smoke_steps:
                     peak_gb = (
-                        torch.cuda.max_memory_allocated() / 1024**3 if device.type == "cuda" else 0.0
+                        torch.cuda.max_memory_allocated() / 1024**3
+                        if device.type == "cuda"
+                        else 0.0
                     )
                     logger.info(
                         "Smoke check passed: %d optimizer steps; peak allocated VRAM %.2f GiB",

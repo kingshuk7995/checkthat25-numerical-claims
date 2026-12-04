@@ -1,4 +1,4 @@
-"""Fine-tuned DeBERTa-v3 fact verifier optimized for RTX 5060 8GB (Blackwell).
+"""Fine-tuned cross-encoder fact verifier (RoBERTa / NLI encoders) for an 8GB RTX 5060.
 
 Key hardware optimizations:
 - Native bfloat16 autocast + TF32 matmuls (no GradScaler needed).
@@ -64,7 +64,7 @@ class FactCheckDataset(Dataset):
         tokenizer: Any,
         top_k: int = 5,
         max_length: int = 512,
-        use_numeric_facts: bool = True,
+        use_numeric_facts: bool = False,
     ) -> None:
         self.records = records
         self.evidences = evidences
@@ -143,7 +143,10 @@ class VerifierConfig:
     use_compile: bool = True
     loss_type: str = "ce"  # "ce" | "logit_adjusted" | "label_smooth_only"
     logit_adj_tau: float = 1.0
-    use_numeric_facts: bool = True
+    # Off by default: the ensemble members (roberta_base_rrf_rerank_k5,
+    # roberta_large_mnli_rrf_rerank_k3 and their _full variants) were trained without the
+    # computed "Facts:" prefix. Enable it only for the numeric-facts ablation.
+    use_numeric_facts: bool = False
     seed: int = 42
     run_tag: str | None = None
     # Train on train + dev for a fixed number of epochs (no dev-based checkpoint selection).
@@ -228,7 +231,7 @@ def predict_probs(
 
 
 def train_verifier(cfg: VerifierConfig) -> dict[str, Any]:
-    """Train and evaluate the DeBERTa-v3 verifier, saving best weights and probabilities."""
+    """Train and evaluate the verifier, saving best weights and probabilities."""
     set_seed(cfg.seed)
     PATHS.ensure_dirs()
     device, dtype = configure_torch_blackwell()
@@ -333,7 +336,9 @@ def train_verifier(cfg: VerifierConfig) -> dict[str, Any]:
         def criterion(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
             return base_ce(logits + cfg.logit_adj_tau * log_prior, labels)
 
-        logger.info("Using logit-adjusted loss (tau=%.2f, ls=%.2f)", cfg.logit_adj_tau, cfg.label_smoothing)
+        logger.info(
+            "Using logit-adjusted loss (tau=%.2f, ls=%.2f)", cfg.logit_adj_tau, cfg.label_smoothing
+        )
     elif cfg.loss_type == "label_smooth_only":
         criterion = nn.CrossEntropyLoss(label_smoothing=cfg.label_smoothing)
         logger.info("Using unweighted label-smoothing CE (ls=%.2f)", cfg.label_smoothing)

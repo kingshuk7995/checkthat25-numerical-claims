@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# End-to-end reproduction script for CheckThat! 2025 Task 3.
+# End-to-end reproduction script for CheckThat! 2025 Task 3 (final 5-model system).
 # Usage:
-#   bash scripts/reproduce.sh --cached   # Uses saved retrieval & model probs (minutes)
-#   bash scripts/reproduce.sh --full     # Retrains everything from scratch (hours)
+#   bash scripts/reproduce.sh --cached   # Rebuild the ensemble from saved probabilities (minutes, CPU)
+#   bash scripts/reproduce.sh --full     # Retrain everything from scratch (many GPU hours)
 #
-# Expected tolerance: +/- 0.005 Macro-F1 across runs due to bf16, torch.compile,
-# and 4-bit QLoRA non-determinism on CUDA.
+# --cached needs only the dataset (scripts/fetch_data.py) and the tracked artifacts/preds/; it reproduces
+# test_predictions.csv exactly (test Macro-F1 0.5730). --full retrains on GPU; expect about
+# +/- 0.005 Macro-F1 drift from bf16, torch.compile and 4-bit QLoRA non-determinism.
 
 set -euo pipefail
 
@@ -20,61 +21,55 @@ fi
 echo "[reproduce.sh] Mode: $MODE (seed=$SEED)"
 
 if [[ "$MODE" == "--full" ]]; then
-  echo "[1/7] Fetching dataset (if missing)..."
+  echo "[1/8] Fetching dataset (if missing)..."
   uv run python scripts/fetch_data.py
 
-  echo "[2/7] Stage 1 & 2 retrieval (BM25 + Sub-Question RRF + BGE Reranker)..."
+  echo "[2/8] Stage 1 & 2 retrieval (BM25 + sub-question RRF + BGE reranker)..."
   uv run python main.py --stage retrieve --retrieval-mode rrf_rerank --seed "$SEED"
 
-  echo "[3/7] Evidence-pool zero-shot NLI features..."
+  echo "[3/8] Evidence-pool zero-shot NLI features (inputs to LightGBM)..."
   uv run python main.py --stage nli --retrieval-mode rrf_rerank --seed "$SEED"
 
-  echo "[4/7] Classical baselines (claim-only + LightGBM with numeric & NLI features)..."
-  uv run python main.py --stage baseline --retrieval-mode rrf_rerank --seed "$SEED"
+  echo "[4/8] Claim-only baseline + LightGBM (49 numeric/IR + 20 NLI features), train-only and train+dev..."
+  uv run python main.py --stage baseline --retrieval-mode rrf_rerank --full-data --seed "$SEED"
 
-  echo "[5/7] Fine-tuning encoder verifiers (DeBERTa-v3-large & RoBERTa-large-mnli)..."
-  uv run python main.py --stage train \
-    --verifier-model MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli \
-    --retrieval-mode rrf_rerank --top-k 5 --max-length 512 --epochs 3 \
-    --batch-size 2 --grad-accum 16 --lr 1e-5 --grad-checkpointing --no-compile --seed "$SEED"
-
-  uv run python main.py --stage train \
-    --verifier-model FacebookAI/roberta-large-mnli \
+  echo "[5/8] Encoder verifiers (train-only, dev-selected epoch)..."
+  uv run python main.py --stage train --verifier-model FacebookAI/roberta-base \
+    --retrieval-mode rrf_rerank --top-k 5 --max-length 512 --epochs 4 \
+    --batch-size 8 --grad-accum 4 --lr 2e-5 --seed "$SEED"
+  uv run python main.py --stage train --verifier-model FacebookAI/roberta-large-mnli \
     --retrieval-mode rrf_rerank --top-k 3 --max-length 384 --epochs 3 \
     --batch-size 2 --grad-accum 16 --lr 1e-5 --grad-checkpointing --seed "$SEED"
 
-  echo "[6/7] Fine-tuning 4-bit QLoRA open LLMs (Qwen2.5-3B & Qwen3-4B)..."
+  echo "[6/8] 4-bit QLoRA open LLMs (train-only)..."
   uv run python -m src.train_qlora --model Qwen/Qwen2.5-3B-Instruct \
-    --lora-r 16 --epochs 3 --batch-size 4 --grad-accum 8 --lr 1e-4 \
-    --lora-dropout 0.1 --weight-decay 0.05 --top-k 3 --max-length 448 --seed "$SEED"
-
+    --lora-r 16 --epochs 3 --batch-size 4 --grad-accum 8 --lr 2e-4 \
+    --top-k 3 --max-length 448 --seed "$SEED"
   uv run python -m src.train_qlora --model Qwen/Qwen3-4B \
     --lora-r 16 --epochs 2 --batch-size 2 --grad-accum 16 --lr 1.5e-4 \
     --top-k 5 --max-length 576 --seed "$SEED"
 
-  echo "[7/7] Full-data retrain on train+dev (fixed epochs)..."
-  uv run python main.py --stage baseline --retrieval-mode rrf_rerank --full-data --seed "$SEED"
-  uv run python main.py --stage train \
-    --verifier-model MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli \
-    --retrieval-mode rrf_rerank --top-k 5 --max-length 512 --epochs 3 \
-    --batch-size 2 --grad-accum 16 --lr 1e-5 --grad-checkpointing --no-compile --full-data --seed "$SEED"
-  uv run python main.py --stage train \
-    --verifier-model FacebookAI/roberta-large-mnli \
+  echo "[7/8] Lock the recipe on dev (nested 5x5-fold CV, one-SE rule), then retrain members on train + dev..."
+  uv run python -m src.select_final
+  uv run python main.py --stage train --verifier-model FacebookAI/roberta-base \
+    --retrieval-mode rrf_rerank --top-k 5 --max-length 512 --epochs 4 \
+    --batch-size 8 --grad-accum 4 --lr 2e-5 --full-data --seed "$SEED"
+  uv run python main.py --stage train --verifier-model FacebookAI/roberta-large-mnli \
     --retrieval-mode rrf_rerank --top-k 3 --max-length 384 --epochs 3 \
     --batch-size 2 --grad-accum 16 --lr 1e-5 --grad-checkpointing --full-data --seed "$SEED"
   uv run python -m src.train_qlora --model Qwen/Qwen2.5-3B-Instruct \
-    --lora-r 16 --epochs 3 --batch-size 4 --grad-accum 8 --lr 1e-4 \
-    --lora-dropout 0.1 --weight-decay 0.05 --top-k 3 --max-length 448 --full-data --seed "$SEED"
+    --lora-r 16 --epochs 3 --batch-size 4 --grad-accum 8 --lr 2e-4 \
+    --top-k 3 --max-length 448 --full-data --seed "$SEED"
   uv run python -m src.train_qlora --model Qwen/Qwen3-4B \
     --lora-r 16 --epochs 2 --batch-size 2 --grad-accum 16 --lr 1.5e-4 \
     --top-k 5 --max-length 576 --full-data --seed "$SEED"
+else
+  echo "[cached] Re-selecting the recipe on dev from saved probabilities (nested CV)..."
+  uv run python -m src.select_final
 fi
 
-echo "[Ensemble & Evaluation] Running calibrated ensemble + bootstrap CIs..."
-uv run python -m src.ensemble --calibrate --predict-test --prior-match
-if [[ -f "artifacts/preds/qwen3_4b_qlora_r16_rrf_rerank_k5_full_test_probs.npy" ]]; then
-  uv run python -m src.ensemble --full --calibrate --prior-match
-fi
+echo "[8/8] Final system: locked recipe on the train+dev members (scores test once)..."
+uv run python -m src.ensemble --full
 
 echo "[Official Scorer] Evaluating dev & test predictions..."
 uv run python evaluate_t3.py --gold data/English/val_claims_quantemp.json --pred predictions/dev_predictions.csv

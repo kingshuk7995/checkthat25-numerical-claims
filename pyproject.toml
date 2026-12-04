@@ -1,7 +1,7 @@
 [project]
 name = "ir-proj"
 version = "0.1.0"
-description = "Fact-Checking Numerical Claims (CheckThat! 2025 Task 3): Two-Stage IR + DeBERTa-v3 Verifier"
+description = "Fact-Checking Numerical Claims (CheckThat! 2025 Task 3): BM25 + RRF + cross-encoder retrieval with a multi-family verifier ensemble"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
@@ -36,6 +36,7 @@ torch = { index = "pytorch-cu128" }
 [dependency-groups]
 dev = [
     "pre-commit>=4.0.0",
+    "pytest>=9.2.0",
     "ruff>=0.8.0",
 ]
 

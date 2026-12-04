@@ -1,0 +1,13 @@
+{
+  "primary_tag": "roberta_base_rrf_rerank_k5",
+  "secondary_tag": "lgbm_rrf_rerank",
+  "blend_alpha": 0.8,
+  "class_multipliers": [
+    0.9456900589120096,
+    1.1072055885939966,
+    0.9471043524939937
+  ],
+  "dev_raw_macro_f1": 0.5943179401409535,
+  "dev_cv_oof_macro_f1": 0.5952540646036755,
+  "dev_final_macro_f1": 0.5955
+}

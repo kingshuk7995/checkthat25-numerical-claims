@@ -87,8 +87,9 @@ def train_ir_lgbm_baseline(
 ) -> dict[str, Any]:
     """Ablation 1: Out-of-fold TF-IDF linear stack + numerical/IR features -> LightGBM.
 
-    With ``full_data=True``, additionally refits on train + dev (round count taken from the
-    dev early-stopped run) and saves ``lgbm_<mode>_full_test_probs.npy``.
+    The boosting-round count is chosen by 5-fold CV inside the training set (dev is never
+    used for early stopping). With ``full_data=True``, additionally refits on train + dev
+    with that round count and saves ``lgbm_<mode>_full_test_probs.npy``.
     """
     set_seed(seed)
     PATHS.ensure_dirs()
@@ -146,29 +147,28 @@ def train_ir_lgbm_baseline(
     X_va_all = np.hstack([F_va, va_lr_probs])
     X_te_all = np.hstack([F_te, te_lr_probs])
 
-    model = lgb.LGBMClassifier(
-        objective="multiclass",
-        num_class=len(LABELS),
-        class_weight="balanced",
-        n_estimators=1000,
-        learning_rate=0.03,
-        num_leaves=31,
-        subsample_for_bin=50000,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        min_child_samples=30,
-        reg_alpha=0.5,
-        reg_lambda=1.0,
-        random_state=seed,
-        n_jobs=-1,
-        verbose=-1,
-    )
-    model.fit(
-        X_tr_all,
-        y_train,
-        eval_set=[(X_va_all, y_val)],
-        callbacks=[lgb.early_stopping(50, verbose=False)],
-    )
+    lgbm_params: dict[str, Any] = {
+        "objective": "multiclass",
+        "num_class": len(LABELS),
+        "class_weight": "balanced",
+        "n_estimators": 1000,
+        "learning_rate": 0.03,
+        "num_leaves": 31,
+        "subsample_for_bin": 50000,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "min_child_samples": 30,
+        "reg_alpha": 0.5,
+        "reg_lambda": 1.0,
+        "random_state": seed,
+        "n_jobs": -1,
+        "verbose": -1,
+    }
+    # Choose the number of boosting rounds by 5-fold CV inside the training set only.
+    # Dev is never used for early stopping, so dev scores of this model stay unbiased.
+    n_rounds = _select_rounds_on_train(X_tr_all, y_train, lgbm_params, seed=seed)
+    model = lgb.LGBMClassifier(**{**lgbm_params, "n_estimators": n_rounds})
+    model.fit(X_tr_all, y_train)
 
     val_probs = model.predict_proba(X_va_all)
     test_probs = model.predict_proba(X_te_all)
@@ -193,13 +193,38 @@ def train_ir_lgbm_baseline(
             te_ev,
             F_all=np.vstack([F_tr, F_va]),
             F_te=F_te,
-            n_estimators=max(int(model.best_iteration_ or model.n_estimators), 1),
+            n_estimators=n_rounds,
             params=model.get_params(),
             top_k=top_k,
             seed=seed,
             tag=f"{tag}_full",
         )
     return {"name": tag, "dev_macro_f1": macro_f1}
+
+
+def _select_rounds_on_train(
+    X: np.ndarray,
+    y: np.ndarray,
+    params: dict[str, Any],
+    seed: int = 42,
+    n_splits: int = 5,
+    patience: int = 50,
+) -> int:
+    """Mean early-stopping round over a stratified K-fold split of the training data."""
+    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+    rounds: list[int] = []
+    for fit_idx, hold_idx in skf.split(X, y):
+        m = lgb.LGBMClassifier(**params)
+        m.fit(
+            X[fit_idx],
+            y[fit_idx],
+            eval_set=[(X[hold_idx], y[hold_idx])],
+            callbacks=[lgb.early_stopping(patience, verbose=False)],
+        )
+        rounds.append(int(m.best_iteration_ or params["n_estimators"]))
+    n_rounds = max(int(round(float(np.mean(rounds)))), 1)
+    logger.info("LightGBM rounds from train-only %d-fold CV: %s -> %d", n_splits, rounds, n_rounds)
+    return n_rounds
 
 
 def _refit_ir_lgbm_full(
@@ -216,7 +241,7 @@ def _refit_ir_lgbm_full(
     seed: int,
     tag: str,
 ) -> None:
-    """Refit the TF-IDF OOF stack + LightGBM on train + dev with the dev-selected round count."""
+    """Refit the TF-IDF OOF stack + LightGBM on train + dev with the train-CV round count."""
     y_all = np.array([r.label_id for r in fit_recs], dtype=np.int64)
     all_txt = _format_claim_evidence_text(fit_recs, fit_ev, top_k=top_k)
     te_txt = _format_claim_evidence_text(test_recs, te_ev, top_k=top_k)
@@ -240,7 +265,7 @@ def _refit_ir_lgbm_full(
     test_probs = model.predict_proba(np.hstack([F_te, te_lr_probs]))
     np.save(PATHS.preds_dir / f"{tag}_test_probs.npy", test_probs)
     logger.info(
-        "Full-data refit [%s]: %d claims, %d boosting rounds (from dev early stopping).",
+        "Full-data refit [%s]: %d claims, %d boosting rounds (from train-only CV).",
         tag,
         len(fit_recs),
         n_estimators,

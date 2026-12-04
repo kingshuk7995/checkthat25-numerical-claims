@@ -137,7 +137,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Paired bootstrap evaluation harness.")
     ap.add_argument("--gold", required=True, help="Path to gold labels JSON.")
     ap.add_argument("--pred", required=True, help="Path to candidate predictions CSV.")
-    ap.add_argument("--baseline", default=None, help="Optional baseline predictions CSV for pairing.")
+    ap.add_argument(
+        "--baseline", default=None, help="Optional baseline predictions CSV for pairing."
+    )
     ap.add_argument("--n-resamples", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out-json", default=None)

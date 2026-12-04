@@ -41,7 +41,10 @@ def stage_eval_dev(
     primary_tag: str,
     secondary_tag: str | None = "lgbm_rrf_rerank",
 ) -> None:
-    """Tune ensemble blend + Macro-F1 class multipliers strictly on dev and lock settings."""
+    """Legacy v1 system: tune a two-model blend + class multipliers on dev and lock them.
+
+    Superseded by ``src.ensemble`` (the final 5-model system); kept to reproduce the v1 row.
+    """
     PATHS.ensure_dirs()
     val_recs = load_claims("val")
     y_val = np.array([r.label_id for r in val_recs], dtype=np.int64)
@@ -88,7 +91,7 @@ def stage_eval_dev(
 
 
 def stage_predict_test(run_scorer: bool = True) -> None:
-    """Generate final test_predictions.csv using the dev-locked config and score once."""
+    """Legacy v1 system: write test_predictions.csv from locked_dev_config.json and score it."""
     locked_path = _locked_config_path()
     assert locked_path.exists(), "Run --stage eval-dev before --stage predict-test."
     locked = json.loads(locked_path.read_text(encoding="utf-8"))
@@ -131,10 +134,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--stage",
         choices=["retrieve", "nli", "baseline", "train", "mil", "eval-dev", "predict-test", "all"],
         required=True,
+        help=(
+            "Pipeline stage. 'eval-dev'/'predict-test' (and 'all') are the legacy v1 two-model "
+            "blend and overwrite test_predictions.csv; the final 5-model system is built with "
+            "`python -m src.ensemble` (see README)."
+        ),
     )
     ap.add_argument(
         "--retrieval-mode",
-        choices=["bm25_claim", "rrf", "prf_rrf", "rrf_rerank", "prf_rrf_rerank", "dense_rrf_rerank"],
+        choices=[
+            "bm25_claim",
+            "rrf",
+            "prf_rrf",
+            "rrf_rerank",
+            "prf_rrf_rerank",
+            "dense_rrf_rerank",
+        ],
         default="rrf_rerank",
     )
     ap.add_argument("--reranker-model", default="BAAI/bge-reranker-base")
@@ -159,7 +174,16 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["ce", "logit_adjusted", "label_smooth_only"],
         default="ce",
     )
-    ap.add_argument("--no-numeric-facts", action="store_true", help="Disable Facts prefix.")
+    ap.add_argument(
+        "--numeric-facts",
+        action="store_true",
+        help="Prepend computed numeric 'Facts:' to the evidence (ablation; off for the ensemble).",
+    )
+    ap.add_argument(
+        "--run-tag",
+        default=None,
+        help="Override the output tag (e.g. roberta_large_mnli_numfacts_ce_k3 for ablations).",
+    )
     ap.add_argument("--force", action="store_true", help="Recompute cached retrieval.")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument(
@@ -186,8 +210,9 @@ def main(argv: list[str] | None = None) -> None:
         use_grad_checkpointing=args.grad_checkpointing,
         use_compile=use_compile,
         loss_type=args.loss_type,
-        use_numeric_facts=not args.no_numeric_facts,
+        use_numeric_facts=args.numeric_facts,
         seed=args.seed,
+        run_tag=args.run_tag,
         full_data=args.full_data,
     )
 

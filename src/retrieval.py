@@ -501,52 +501,6 @@ class BM25CorpusIndex:
 
         return fused_all
 
-    def retrieve_per_subquestion(
-        self,
-        records: list[ClaimRecord],
-        subq_k: int = 5,
-        batch_size: int = 512,
-    ) -> list[list[list[dict[str, Any]]]]:
-        """Retrieve top-k BM25 hits separately for each decomposed sub-question."""
-        flat_subqs: list[str] = []
-        subq_spans: list[tuple[int, int]] = []
-        for rec in records:
-            s = len(flat_subqs)
-            flat_subqs.extend(rec.sub_questions)
-            subq_spans.append((s, len(flat_subqs)))
-
-        if not flat_subqs:
-            return [[] for _ in records]
-
-        sq_res_list: list[np.ndarray] = []
-        sq_sc_list: list[np.ndarray] = []
-        for start in tqdm(
-            range(0, len(flat_subqs), batch_size),
-            desc="BM25 (per-subq)",
-            leave=False,
-        ):
-            res, sc = self._query_batch(flat_subqs[start : start + batch_size], top_k=subq_k)
-            sq_res_list.append(res)
-            sq_sc_list.append(sc)
-        subq_res = np.vstack(sq_res_list)
-        subq_sc = np.vstack(sq_sc_list)
-
-        out: list[list[list[dict[str, Any]]]] = []
-        for s, e in subq_spans:
-            claim_subq_hits: list[list[dict[str, Any]]] = []
-            for sq_i in range(s, e):
-                hits = [
-                    {
-                        "doc_id": self.doc_ids[int(subq_res[sq_i, r])],
-                        "bm25_score": float(subq_sc[sq_i, r]),
-                        "text": self.texts[int(subq_res[sq_i, r])],
-                    }
-                    for r in range(subq_res.shape[1])
-                ]
-                claim_subq_hits.append(hits)
-            out.append(claim_subq_hits)
-        return out
-
 
 class DenseCorpusIndex:
     """Optional fp16 dense index (`BAAI/bge-base-en-v1.5`) for Phase 5 gated retrieval ablation."""
@@ -597,7 +551,9 @@ class DenseCorpusIndex:
         logger.info("Saved fp16 dense embeddings %s -> %s", embs.shape, self.emb_path)
         return embs
 
-    def retrieve_top_k(self, queries: list[str], corpus_embs: np.ndarray, top_k: int = 50) -> np.ndarray:
+    def retrieve_top_k(
+        self, queries: list[str], corpus_embs: np.ndarray, top_k: int = 50
+    ) -> np.ndarray:
         import torch
         from transformers import AutoModel, AutoTokenizer
 

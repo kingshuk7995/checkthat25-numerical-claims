@@ -213,11 +213,7 @@ def run_nli_extraction(
     )
 
     nli_dir().mkdir(parents=True, exist_ok=True)
-    needed = [
-        sp
-        for sp in splits
-        if force or not nli_agg_path(sp, retrieval_mode).exists()
-    ]
+    needed = [sp for sp in splits if force or not nli_agg_path(sp, retrieval_mode).exists()]
     if not needed:
         logger.info("All NLI feature caches already exist for mode=%s.", retrieval_mode)
         return
@@ -307,7 +303,11 @@ def run_nli_extraction(
                 )
 
         np.save(nli_agg_path(split, retrieval_mode), agg_rows)
-        logger.info("Saved NLI aggregated features %s -> %s", agg_rows.shape, nli_agg_path(split, retrieval_mode))
+        logger.info(
+            "Saved NLI aggregated features %s -> %s",
+            agg_rows.shape,
+            nli_agg_path(split, retrieval_mode),
+        )
 
         if split == "train":
             y = np.array([r.label_id for r in records], dtype=np.int64)

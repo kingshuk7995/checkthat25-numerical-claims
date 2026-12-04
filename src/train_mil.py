@@ -246,9 +246,15 @@ def train_mil(cfg: MILConfig) -> dict[str, Any]:
     te_ds = MILDataset(test_recs, te_ev, tokenizer, cfg.top_k, cfg.max_length)
 
     pin = device.type == "cuda"
-    tr_loader = DataLoader(tr_ds, batch_size=cfg.batch_size, shuffle=True, collate_fn=collator, pin_memory=pin)
-    va_loader = DataLoader(va_ds, batch_size=cfg.eval_batch_size, shuffle=False, collate_fn=collator, pin_memory=pin)
-    te_loader = DataLoader(te_ds, batch_size=cfg.eval_batch_size, shuffle=False, collate_fn=collator, pin_memory=pin)
+    tr_loader = DataLoader(
+        tr_ds, batch_size=cfg.batch_size, shuffle=True, collate_fn=collator, pin_memory=pin
+    )
+    va_loader = DataLoader(
+        va_ds, batch_size=cfg.eval_batch_size, shuffle=False, collate_fn=collator, pin_memory=pin
+    )
+    te_loader = DataLoader(
+        te_ds, batch_size=cfg.eval_batch_size, shuffle=False, collate_fn=collator, pin_memory=pin
+    )
 
     model = MILFactVerifier(cfg.model_name, num_labels=len(LABELS))
     if cfg.use_grad_checkpointing and hasattr(model.encoder, "gradient_checkpointing_enable"):
@@ -287,9 +293,13 @@ def train_mil(cfg: MILConfig) -> dict[str, Any]:
         model.train()
         optimizer.zero_grad(set_to_none=True)
         running_loss = 0.0
-        for step, batch in enumerate(tqdm(tr_loader, desc=f"MIL Epoch {epoch}/{cfg.epochs}", leave=False), start=1):
+        for step, batch in enumerate(
+            tqdm(tr_loader, desc=f"MIL Epoch {epoch}/{cfg.epochs}", leave=False), start=1
+        ):
             labels = batch["labels"].to(device, non_blocking=True)
-            aux_t = batch["aux_target"].to(device, non_blocking=True) if "aux_target" in batch else None
+            aux_t = (
+                batch["aux_target"].to(device, non_blocking=True) if "aux_target" in batch else None
+            )
             input_ids = batch["input_ids"].to(device, non_blocking=True)
             attention_mask = batch["attention_mask"].to(device, non_blocking=True)
             rerank_scores = batch["rerank_scores"].to(device, non_blocking=True)
@@ -319,7 +329,13 @@ def train_mil(cfg: MILConfig) -> dict[str, Any]:
 
         val_probs = _predict_mil(model, va_loader, device, dtype)
         val_f1 = float(f1_score(y_val, val_probs.argmax(axis=1), average="macro"))
-        logger.info("MIL Epoch %d/%d | train_loss=%.4f | dev_macro_f1=%.4f", epoch, cfg.epochs, avg_loss, val_f1)
+        logger.info(
+            "MIL Epoch %d/%d | train_loss=%.4f | dev_macro_f1=%.4f",
+            epoch,
+            cfg.epochs,
+            avg_loss,
+            val_f1,
+        )
         if val_f1 > best_f1:
             best_f1 = val_f1
             best_val_probs = val_probs

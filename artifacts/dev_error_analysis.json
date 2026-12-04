@@ -1,0 +1,75 @@
+{
+  "macro_f1": 0.6277,
+  "confusion_matrix": {
+    "labels": [
+      "True",
+      "False",
+      "Conflicting"
+    ],
+    "matrix": [
+      [
+        341,
+        97,
+        179
+      ],
+      [
+        108,
+        1481,
+        206
+      ],
+      [
+        146,
+        185,
+        341
+      ]
+    ]
+  },
+  "taxonomy": {
+    "comparison": {
+      "count": 339,
+      "macro_f1": 0.6284,
+      "f1_true": 0.65,
+      "f1_false": 0.6768,
+      "f1_conflicting": 0.5583
+    },
+    "interval": {
+      "count": 469,
+      "macro_f1": 0.583,
+      "f1_true": 0.5185,
+      "f1_false": 0.835,
+      "f1_conflicting": 0.3956
+    },
+    "statistical": {
+      "count": 1432,
+      "macro_f1": 0.6085,
+      "f1_true": 0.5312,
+      "f1_false": 0.789,
+      "f1_conflicting": 0.5054
+    },
+    "temporal": {
+      "count": 844,
+      "macro_f1": 0.6278,
+      "f1_true": 0.5946,
+      "f1_false": 0.8996,
+      "f1_conflicting": 0.3893
+    }
+  },
+  "retrieval_hit5": {
+    "count": 3001,
+    "macro_f1": 0.6272,
+    "per_class_f1": {
+      "True": 0.5645,
+      "False": 0.8284,
+      "Conflicting": 0.4888
+    }
+  },
+  "retrieval_miss5": {
+    "count": 83,
+    "macro_f1": 0.5526,
+    "per_class_f1": {
+      "True": 0.3636,
+      "False": 0.9306,
+      "Conflicting": 0.3636
+    }
+  }
+}

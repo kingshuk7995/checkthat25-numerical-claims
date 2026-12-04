@@ -12,8 +12,15 @@ wheels/
 
 # Large datasets, indices, and model checkpoints
 data/
-artifacts/
 checkpoints/
+# Keep the large caches (BM25 index, retrieval runs, logs) out of git, but track the
+# small outputs needed to verify every reported number without a GPU:
+# model probabilities (~1.4 MB) and the locked configs / result summaries.
+artifacts/*
+!artifacts/preds/
+!artifacts/*.json
+# Superseded by the per-mode artifacts/retrieval_eval_dev_<mode>.json files.
+artifacts/retrieval_eval_dev.json
 *.pt
 *.pth
 *.bin

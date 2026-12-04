@@ -49,8 +49,10 @@ def _format_user_input(
     claim: str,
     evidences: list[dict[str, Any]],
     top_k: int,
-    use_numeric_facts: bool = True,
+    use_numeric_facts: bool = False,
 ) -> str:
+    # Facts prefix is off: the saved Qwen soft-prompt and QLoRA runs (including the ensemble
+    # members) were trained on the plain "Claim / Evidence / Verdict" prompt.
     ev_lines = "\n".join(
         f"[{i + 1}] {e['text'].strip()[:280]}" for i, e in enumerate(evidences[:top_k])
     )

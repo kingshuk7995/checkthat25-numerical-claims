@@ -1,0 +1,29 @@
+{
+  "stage1a_bm25": {
+    "mrr@1": 0.8434,
+    "mrr@5": 0.8974,
+    "hit@5": 0.9731,
+    "recall@30": 0.9877,
+    "top1_doc_overlap": 0.5857,
+    "num_recall@1": 0.4166,
+    "num_recall@5": 0.6228
+  },
+  "stage1b_rrf": {
+    "mrr@1": 0.8541,
+    "mrr@5": 0.9059,
+    "hit@5": 0.9737,
+    "recall@30": 0.9877,
+    "top1_doc_overlap": 0.5891,
+    "num_recall@1": 0.427,
+    "num_recall@5": 0.6204
+  },
+  "stage2_bge_reranker": {
+    "mrr@1": 0.8161,
+    "mrr@5": 0.8809,
+    "hit@5": 0.9698,
+    "recall@30": 0.9877,
+    "top1_doc_overlap": 0.5588,
+    "num_recall@1": 0.4385,
+    "num_recall@5": 0.6443
+  }
+}

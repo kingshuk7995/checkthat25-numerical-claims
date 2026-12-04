@@ -1,0 +1,100 @@
+{
+  "blend": "optimized_geo",
+  "ensemble_weights": [
+    0.24578273761689912,
+    0.4293469789654856,
+    0.2863646999188952,
+    0.003982997535985135,
+    0.03452258596273496
+  ],
+  "sources": {
+    "qwen3_4b_qlora_r16_rrf_rerank_k5": "train+dev",
+    "qwen2_5_3b_instruct_qlora_r16_rrf_rerank_k3": "train+dev",
+    "roberta_large_mnli_rrf_rerank_k3": "train+dev",
+    "roberta_base_rrf_rerank_k5": "train+dev",
+    "lgbm_rrf_rerank": "train+dev"
+  },
+  "prior_match": false,
+  "test_class_multipliers": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "test_pred_distribution": {
+    "True": 0.1258,
+    "False": 0.7101,
+    "Conflicting": 0.1641
+  },
+  "calibration_shift_check": {
+    "qwen3_4b_qlora_r16_rrf_rerank_k5": {
+      "train_only_mean_conf": 0.7426,
+      "full_data_mean_conf": 0.75,
+      "train_only_mix": {
+        "True": 0.1764,
+        "False": 0.715,
+        "Conflicting": 0.1086
+      },
+      "full_data_mix": {
+        "True": 0.1554,
+        "False": 0.7153,
+        "Conflicting": 0.1294
+      }
+    },
+    "qwen2_5_3b_instruct_qlora_r16_rrf_rerank_k3": {
+      "train_only_mean_conf": 0.6487,
+      "full_data_mean_conf": 0.8394,
+      "train_only_mix": {
+        "True": 0.2235,
+        "False": 0.698,
+        "Conflicting": 0.0785
+      },
+      "full_data_mix": {
+        "True": 0.1026,
+        "False": 0.7103,
+        "Conflicting": 0.1871
+      }
+    },
+    "roberta_large_mnli_rrf_rerank_k3": {
+      "train_only_mean_conf": 0.7444,
+      "full_data_mean_conf": 0.759,
+      "train_only_mix": {
+        "True": 0.2489,
+        "False": 0.6447,
+        "Conflicting": 0.1064
+      },
+      "full_data_mix": {
+        "True": 0.2675,
+        "False": 0.6277,
+        "Conflicting": 0.1048
+      }
+    },
+    "roberta_base_rrf_rerank_k5": {
+      "train_only_mean_conf": 0.7079,
+      "full_data_mean_conf": 0.7444,
+      "train_only_mix": {
+        "True": 0.2262,
+        "False": 0.6359,
+        "Conflicting": 0.1379
+      },
+      "full_data_mix": {
+        "True": 0.238,
+        "False": 0.6132,
+        "Conflicting": 0.1488
+      }
+    },
+    "lgbm_rrf_rerank": {
+      "train_only_mean_conf": 0.653,
+      "full_data_mean_conf": 0.6381,
+      "train_only_mix": {
+        "True": 0.1403,
+        "False": 0.6554,
+        "Conflicting": 0.2043
+      },
+      "full_data_mix": {
+        "True": 0.1647,
+        "False": 0.6373,
+        "Conflicting": 0.198
+      }
+    }
+  }
+}

@@ -11,6 +11,7 @@ import argparse
 import json
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -97,7 +98,11 @@ def evaluate_ranking(
 def main() -> None:
     ap = argparse.ArgumentParser(description="Evaluate Stage-1 vs Stage-2 retrieval on dev.")
     ap.add_argument("--retrieval-mode", default="rrf_rerank")
-    ap.add_argument("--out-json", default=str(PATHS.artifacts_dir / "retrieval_eval_dev.json"))
+    ap.add_argument(
+        "--out-json",
+        default=None,
+        help="Output JSON (default: artifacts/retrieval_eval_dev_<mode>.json).",
+    )
     args = ap.parse_args()
 
     with PATHS.val_claims.open("r", encoding="utf-8") as fh:
@@ -127,11 +132,12 @@ def main() -> None:
             f"NumRec@1={metrics['num_recall@1']:.4f} | NumRec@5={metrics['num_recall@5']:.4f}"
         )
 
-    out_path = (
-        PATHS.root / args.out_json
-        if not str(args.out_json).startswith(str(PATHS.root))
-        else PATHS.artifacts_dir / "retrieval_eval_dev.json"
-    )
+    if args.out_json is None:
+        args.out_json = str(PATHS.artifacts_dir / f"retrieval_eval_dev_{args.retrieval_mode}.json")
+    # Relative paths are resolved against the project root; absolute paths are used as given.
+    out_path = Path(args.out_json)
+    if not out_path.is_absolute():
+        out_path = PATHS.root / out_path
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
 

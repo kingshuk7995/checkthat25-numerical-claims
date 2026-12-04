@@ -7,8 +7,9 @@ fold. ``--blend auto`` picks the candidate with the best CV OOF Macro-F1, and th
 (not the in-sample one) is what gets reported.
 
 ``--prior-match`` applies a label-free class-threshold adjustment on test so that the
-predicted class distribution follows the train label prior, correcting the systematic
-under-prediction of ``Conflicting`` observed on test.
+predicted class distribution follows the train label prior (the components predict far
+fewer ``Conflicting`` verdicts on test than on dev). It uses no gold labels of the split it
+adjusts, but note that on dev it is neutral, so it is not a dev-validated choice.
 """
 
 from __future__ import annotations
@@ -49,12 +50,12 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# The five members of the final system (must match locked_ensemble_config.json).
 DEFAULT_MODELS = [
     "qwen3_4b_qlora_r16_rrf_rerank_k5",
     "qwen2_5_3b_instruct_qlora_r16_rrf_rerank_k3",
-    "deberta_v3_large_mnli_fever_anli_ling_wanli_rrf_rerank_k5",
     "roberta_large_mnli_rrf_rerank_k3",
-    "mil_deberta_v3_large_mnli_fever_anli_ling_wanli_rrf_rerank_k5",
+    "roberta_base_rrf_rerank_k5",
     "lgbm_rrf_rerank",
 ]
 
@@ -105,7 +106,7 @@ def _load_available_models(tags: list[str]) -> tuple[list[str], list[np.ndarray]
             val_list.append(np.load(vp))
             test_list.append(np.load(tp))
         else:
-            logger.info("Skipping unavailable model tag: %s", tag)
+            logger.warning("Skipping unavailable model tag: %s", tag)
     assert found_tags, "No model probability arrays found in artifacts/preds/."
     return found_tags, val_list, test_list
 
@@ -222,7 +223,7 @@ def _run_scorer(pred_path: Any) -> None:
         )
 
 
-def run_full(prior_match: bool) -> None:
+def run_full(prior_match: bool | None = None) -> None:
     """Apply the dev-locked blend recipe to models retrained on train + dev.
 
     Nothing is re-tuned: the blend method and weights come from
@@ -257,7 +258,19 @@ def run_full(prior_match: bool) -> None:
         logger.info("Component %-46s | %s", tag, src)
 
     shift_diag = calibration_shift_check(locked["models"], base_test_list, test_list)
-    test_blend = combine(test_list, np.asarray(locked["ensemble_weights"]), locked["blend_space"])
+    if prior_match is None:
+        prior_match = bool(locked.get("prior_match", False))
+    if locked["blend_space"] == "stacker":
+        st = locked["stacker"]
+        clf = LogisticRegression()
+        clf.coef_ = np.asarray(st["coef"])
+        clf.intercept_ = np.asarray(st["intercept"])
+        clf.classes_ = np.asarray(st["classes"])
+        test_blend = clf.predict_proba(_stacker_features(test_list))
+    else:
+        test_blend = combine(
+            test_list, np.asarray(locked["ensemble_weights"]), locked["blend_space"]
+        )
     if prior_match:
         y_all = np.array(
             [r.label_id for split in ("train", "val") for r in load_claims(split)], dtype=np.int64
@@ -309,7 +322,9 @@ def main() -> None:
         help="Fit per-model temperature scaling on dev before blending.",
     )
     ap.add_argument(
-        "--predict-test", action="store_true", help="Write test_predictions.csv & score."
+        "--predict-test",
+        action="store_true",
+        help="Write train-only test predictions (not scored here; only --full scores test).",
     )
     ap.add_argument(
         "--full",
@@ -320,7 +335,8 @@ def main() -> None:
 
     PATHS.ensure_dirs()
     if args.full:
-        run_full(args.prior_match)
+        # Without --prior-match, follow the decision rule stored in the locked recipe.
+        run_full(True if args.prior_match else None)
         return
     val_recs = load_claims("val")
     y_val = np.array([r.label_id for r in val_recs], dtype=np.int64)
@@ -354,7 +370,9 @@ def main() -> None:
     blend = max(cv_scores, key=cv_scores.__getitem__)
     # Gate stacker on paired bootstrap vs equal-weight geometric mean
     if blend == "stacker" and "geo" in cv_results:
-        pb = paired_bootstrap(y_val, cv_results["geo"][1].argmax(1), cv_results["stacker"][1].argmax(1))
+        pb = paired_bootstrap(
+            y_val, cv_results["geo"][1].argmax(1), cv_results["stacker"][1].argmax(1)
+        )
         if not pb["accept_90pct"]:
             logger.info(
                 "Stacker did not pass 90%% paired bootstrap vs geo (p=%.3f); keeping geo.",
@@ -448,9 +466,6 @@ def main() -> None:
     (PATHS.artifacts_dir / "locked_ensemble_config.json").write_text(
         json.dumps(locked, indent=2), encoding="utf-8"
     )
-
-    if args.predict_test:
-        _run_scorer(out_root)
 
 
 if __name__ == "__main__":

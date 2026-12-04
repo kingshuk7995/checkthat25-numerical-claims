@@ -100,9 +100,7 @@ _CHANGE_CUES: list[tuple[re.Pattern[str], int, str, float | None]] = [
         None,
     ),
     (
-        re.compile(
-            rf"\b(?:increase|rise|growth|jump)\s+of\s+({_NUM_PAT})\s*(%|percent)?", re.I
-        ),
+        re.compile(rf"\b(?:increase|rise|growth|jump)\s+of\s+({_NUM_PAT})\s*(%|percent)?", re.I),
         1,
         "delta",
         None,
@@ -122,7 +120,12 @@ _CHANGE_CUES: list[tuple[re.Pattern[str], int, str, float | None]] = [
         "delta",
         None,
     ),
-    (re.compile(r"\b(more than|at least|greater than|above|over|exceeds?)\b", re.I), 1, "bound", None),
+    (
+        re.compile(r"\b(more than|at least|greater than|above|over|exceeds?)\b", re.I),
+        1,
+        "bound",
+        None,
+    ),
     (re.compile(r"\b(less than|at most|fewer than|below|under)\b", re.I), -1, "bound", None),
 ]
 
@@ -135,7 +138,9 @@ class Quantity:
     value_high: float | None
     unit_class: str  # "plain" | "percent" | "currency" | "per_capita" | "year"
     scale: float
-    kind: str  # "plain" | "percent" | "currency" | "per_capita" | "year" | "year_range" | "interval"
+    kind: (
+        str  # "plain" | "percent" | "currency" | "per_capita" | "year" | "year_range" | "interval"
+    )
     raw: str
     context_tokens: frozenset[str]
 
@@ -360,9 +365,7 @@ def extract_change_cues(text: str) -> list[ChangeCue]:
                     mag = None
                 if m.lastindex >= 2 and m.group(2):
                     is_pct = True
-            cues.append(
-                ChangeCue(direction=direction, kind=kind, magnitude=mag, is_percent=is_pct)
-            )
+            cues.append(ChangeCue(direction=direction, kind=kind, magnitude=mag, is_percent=is_pct))
     return cues
 
 
@@ -384,7 +387,7 @@ def match_quantities(
                 unit_mismatches += 1
             continue
 
-        def _score(eq: Quantity) -> tuple[int, float]:
+        def _score(eq: Quantity, cq: Quantity = cq) -> tuple[int, float]:
             overlap = len(cq.context_tokens & eq.context_tokens)
             # Tie-break by closeness in value, never match on value alone first
             rel = abs(cq.value - eq.value) / max(abs(cq.value), 1.0)
@@ -460,9 +463,7 @@ def extract_numeric_features(
     ev_in_c = 0
     for ci in c_intervals:
         c_hi = ci.value_high if ci.value_high is not None else ci.value
-        if any(
-            eq.unit_class == ci.unit_class and ci.value <= eq.value <= c_hi for eq in ev_qtys
-        ):
+        if any(eq.unit_class == ci.unit_class and ci.value <= eq.value <= c_hi for eq in ev_qtys):
             ev_in_c += 1
     ev_in_claim_frac = ev_in_c / max(len(c_intervals), 1)
 
@@ -594,7 +595,9 @@ def format_computed_facts(
     if c_intervals:
         ci = c_intervals[0]
         c_hi = ci.value_high if ci.value_high is not None else ci.value
-        inside = any(eq.unit_class == ci.unit_class and ci.value <= eq.value <= c_hi for eq in ev_qtys)
+        inside = any(
+            eq.unit_class == ci.unit_class and ci.value <= eq.value <= c_hi for eq in ev_qtys
+        )
         parts.append(f"range {'inside' if inside else 'outside'}")
 
     c_years = [q for q in claim_qtys if q.kind == "year"]

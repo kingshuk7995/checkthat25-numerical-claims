@@ -20,7 +20,7 @@ index,claim,verdict
 18,“Over 90 percent of the American people think we have to get assault weapons off the street — period.”,Conflicting
 19,Viral Image Claims To Show Article About US Elementary Schools Switching Fully To The Metric System In 2023,False
 20,"In 1992, Barack Obama directed ""Project Vote - an arm of ACORN that also encouraged voter registration.""",True
-21,"""Mass shootings went up 200 percent in the decade after the assault weapons ban expired.""",Conflicting
+21,"""Mass shootings went up 200 percent in the decade after the assault weapons ban expired.""",True
 22,Says the military accounts for about 10 percent of Florida's economy.,True
 23,"""The first time he ever voted as a Democrat was here in Florida in 2008. He only voted four times in his life, and he's asking Floridians to come out and vote for him.""",Conflicting
 24,“The percentage of persons aged 20 years and above with no formal education or highest level of education less than Grade 7 within each gender group decreased from 19.3% to 16.2%.”,True
@@ -73,7 +73,7 @@ index,claim,verdict
 71,Says Mitt Romney raised business taxes 20 percent in Massachusetts.,Conflicting
 72,Taxpayers contribute about £4 million to subsidise food at the Houses of Parliament.,True
 73,20 Priests Connected To Vatican Pedophile Ring Killed In Plane Crash,False
-74,"Says U.S. Sen. Ron Johnson ""voted to cut $700m from Medicare.""",False
+74,"Says U.S. Sen. Ron Johnson ""voted to cut $700m from Medicare.""",True
 75,Says Joe Biden “just announced on CNN he will completely shut down drilling for oil and natural gas on day one of his administration.”,Conflicting
 76,Did Vladimir Putin Say That NATO Could Destroy Russia In Three Days?,False
 77,"Says Mitt Romney is using ""a million of his presidential campaign dollars to finance his Utah Senate race.""",True
@@ -134,7 +134,7 @@ index,claim,verdict
 132,"The Pfizer/BioNTech vaccine contains mRNA encoding the SARS-CoV-2 spike protein, lipids, sucrose, and salts.",False
 133,"NHS data from April 2022 revealed that only 5,115 people died of COVID-19 in England since the pandemic began.",False
 134,"Video shows a major factory blast in Dasna, Ghaziabad, that claimed 40 lives.",False
-135,"Says she’s ""tried over 100 jury cases in Travis County courts.""",True
+135,"Says she’s ""tried over 100 jury cases in Travis County courts.""",False
 136,"Says a Wisconsin welcome sign includes a message warning ""criminals and terrorists"" that over ""170,000 Wisconsin residents have a legal permit to carry a handgun.""",True
 137,"""In 2009, Jim Doyle and the Democrats rushed through a budget repair bill with billions in tax increases and held no public hearings.""",Conflicting
 138,"Says a ""Local Hero"" was ""arrested after killing 30 pedophiles in murder spree""",False
@@ -162,7 +162,7 @@ index,claim,verdict
 160,Says 88 Texas constables have died in the line of duty.,True
 161,Grade 10 Filipino students can now directly attend college after graduation as the K to 12 curriculum has been scrapped,False
 162,"""Twenty-seven out-of-state pharmaceutical companies have raised more campaign dollars (against a drug price control measure) than all other state ballot measures have raised to date, combined.""",Conflicting
-163,"Nein, Merkel hat die Ministerpräsidenten nicht ohne Sicherheitsabstand empfangen/nNutzer auf Facebook behaupten, Bundeskanzlerin Angela Merkel habe die Ministerpräsidenten im Kanzleramt am 17. Juni ohne Sicherheitsabstand und Masken empfangen. Das Bild, das diese Unterstellung stützen soll, entstand allerdings im März.",Conflicting
+163,"Nein, Merkel hat die Ministerpräsidenten nicht ohne Sicherheitsabstand empfangen/nNutzer auf Facebook behaupten, Bundeskanzlerin Angela Merkel habe die Ministerpräsidenten im Kanzleramt am 17. Juni ohne Sicherheitsabstand und Masken empfangen. Das Bild, das diese Unterstellung stützen soll, entstand allerdings im März.",False
 164,"Male immigrants coming to the UK are UN soldiers who have signed the official secrets act in France and will be kicking the doors down of all unvaccinated people in the UK, taking them to camps to have the Covid-19 vaccine.",False
 165,PCR tests and antigen tests used to detect SARS-CoV-2 are repeatedly done because they are not accurate,False
 166,U.S. President Donald Trump told people they should vote twice in the 2020 presidential election.,False
@@ -229,7 +229,7 @@ index,claim,verdict
 227,"""President Obama is attacking Paul Ryan on Medicare even though it is his administration with the help of Jim Langevin who cut $716 billion from Medicare.""",Conflicting
 228,A photograph shows 2020 U.S. Democratic presidential candidate Beto O'Rourke in urine-stained pants.,Conflicting
 229,"2020 is the year to survive, don't worry about profits and losses - Ratan Tata",False
-230,"""Migrants DEMAND $50,000 each to go home, or else …""",Conflicting
+230,"""Migrants DEMAND $50,000 each to go home, or else …""",False
 231,A House Impeachment Can Be Overturned If 80% Of Those Voting For It Are Arrested And Judged By A Military Tribunal,False
 232,"In March 2021, U.S. Border Patrol agents seized $60,000 worth of fentanyl that had been hidden in burritos.",True
 233,Nita Ambani is donating 3 gold crowns weighing 33 kg to Ayodhyas Ram Mandir,False
@@ -278,14 +278,14 @@ index,claim,verdict
 276,"Says the state is required ""pick up 70 percent of the cost"" of K-12 education.",True
 277,"""Every child born today inherits a $30,000 share in a national debt that stands at more than $13 trillion.""",Conflicting
 278,"Says there were only ""about eight or 10"" inflammatory sentences in his newsletters.",True
-279,"""I’ve got 15 days from my announcement to file paperwork with the FEC!""",False
+279,"""I’ve got 15 days from my announcement to file paperwork with the FEC!""",Conflicting
 280,"""Unemployment rate dropped in every state that elected a Republican gov. in 2010""",Conflicting
 281,"From 9 am today, a 30-day campaign for mask checking will run in all the police stations of Uttarakhand. People of all cities and villages will use masks and avoid challan proceedings as well as a 10-hour jail sentence. Released in the public interest by Uttarakhand Police.",False
 282,Image shows a young farmer returning from farmers' protest after a bill passed to repeal three farm laws,False
 283,"""Today, more than 17.1 million Kenyans are covered by the National Hospital Insurance Fund, compared to 4.4 million in 2013."" ",True
 284,"Goodwill offered free clothing, blankets and toiletries to anyone fleeing the November 2018 California wildfires, throughout the state.",Conflicting
 285,"Melania Trump ripped out cherry trees, crabapple trees, and roses from 1913 when redoing the White House Rose Garden",False
-286,"""Apple has just announced it plans to invest a total of $350 billion in America, and hire another 20,000 workers.""",Conflicting
+286,"""Apple has just announced it plans to invest a total of $350 billion in America, and hire another 20,000 workers.""",True
 287,"In the primary election, a ""right-wing group spent more than $100,000,000 to support"" Supreme Court Justice Rebecca Bradley.",True
 288,"""Experts estimate that 40 percent of gun sales occur in no-questions-asked transactions that often take place at gun shows or on the Internet.""",Conflicting
 289,"Ricardo Rosselló, the Governor of Puerto Rico has agreed to resign after many protests in the capital of Puerto Rico, San Juan on 16 July 2019.",True
@@ -293,10 +293,10 @@ index,claim,verdict
 291,"The song ""The Twelve Days of Christmas"" was created as a coded reference to important articles of the Christian faith.",True
 292,"""In Ohio, we invested in our children, raising school funding by 5.5 percent in the last budget.""",True
 293,There is a Tory plan to raise the pension age to 75.,False
-294,A photo caption says vendors named “Nah” and “Stop asking me questions before you get your a-- kicked” sold Trump-themed merchandise to “stupid” people outside the U.S. Capitol on Jan. 6.,Conflicting
+294,A photo caption says vendors named “Nah” and “Stop asking me questions before you get your a-- kicked” sold Trump-themed merchandise to “stupid” people outside the U.S. Capitol on Jan. 6.,True
 295,"Says that illegal immigrants get a $100,000 break on University of Texas tuition over four years.",True
 296,Four Ukrainian soldiers died after taking part in COVID-19 vaccine trials conducted by the United States of America.,False
-297,"Says Rick Perry's ""Pay to Play"" politics led him to send $899 million to an offshore call center in Bermuda, driving down enrollment in children's health insurance",Conflicting
+297,"Says Rick Perry's ""Pay to Play"" politics led him to send $899 million to an offshore call center in Bermuda, driving down enrollment in children's health insurance",True
 298,KSRTC offering 30% discount to Hajj pilgrims in Kerala.,False
 299,"The N671.07 billion allocated to the federal ministry of education included the statutory transfer for the Universal Basic Education Commission, which was N111.79 billion.",True
 300,"SaysGOP U.S. Senate candidate Darryl Glenn ""wants to eliminate the Department of Education"" and jeopardize college fundingfor 320,000 Coloradans.",True
@@ -410,16 +410,16 @@ index,claim,verdict
 408,Posts about the world’s population fitting into a 50.8-mile x 50.8-mile square are missing context,False
 409,Image shows lakhs of farmers protesting under six degree temperature,False
 410,18 nations including USA and UK want PM Modi to lead a coronavirus task force,False
-411,"""The (national) debt really added up $75 trillion in 2010 and is on track to hit $99 trillion this year.""",True
+411,"""The (national) debt really added up $75 trillion in 2010 and is on track to hit $99 trillion this year.""",Conflicting
 412,"In 2016, Dallas, Texas, has fewer ""police officer-related shootings than any large city in America.""",Conflicting
 413,Hillary Clinton cited Robert F. Kennedy's June 1968 assassination as a reason to remain in the presidential race against Barack Obama in 2008.,True
 414,Did Betsy DeVos Say ‘Only’ 0.02 Percent Of Kids Are Likely To Die Once They Return To School?,False
-415,"""For the last 10 years, our economy has grown at less than 2 percent on average every single year for 10 years. We have not had a decade like that in a century in America.""",True
+415,"""For the last 10 years, our economy has grown at less than 2 percent on average every single year for 10 years. We have not had a decade like that in a century in America.""",Conflicting
 416,"A picture shows a woman cutting her own birthday cake in Tehran, Iran, in 1973.",False
 417,"There are “360,000 (deaths) a year from swimming pools. But we don’t shut the country down for that.”",False
 418,"Says Republican U.S. Senate candidate Ted Cruz ""opposes the DREAM Act, which is supported by 85% of Latinos.""",True
 419,Four AI-controlled robots killed 29 scientists in Japan in August 2017.,False
-420,"""Americans now spend 100 days out of the year working for government before we even start working for ourselves.""",False
+420,"""Americans now spend 100 days out of the year working for government before we even start working for ourselves.""",True
 421,"“Tylenol is the #1 cause of acute liver failure in the US with 27% of people dying & kills at least 100,000 per year from its use.”",False
 422,"""In 2012, you were discussing how you led the effort to defund breast cancer screenings at Planned Parenthood.""",True
 423,WhatsApp account would be deleted if users did not forward a message from WhatsApp to 20 people.,False
@@ -435,7 +435,7 @@ index,claim,verdict
 433,"The Western Cape’s land reform audit found that the provincial government’s pioneering commodity approach, and through innovative solutions like the share equity schemes, had led to the success of 62% of all land reform farms in the Western Cape.",False
 434,Face masks shouldn't be worn because Dr. Anthony Fauci at one point recommended against them,False
 435,"Arizona has 9,871,525 registered voters but its population is 7,270,000.",Conflicting
-436,"""We’ve introduced a bill that includes $12 billion in cuts over the next week.""",Conflicting
+436,"""We’ve introduced a bill that includes $12 billion in cuts over the next week.""",True
 437,Photo shows U.S. Rep. Lauren Boebert with two scantily dressed men.,False
 438,Image shows Muslim refugees in Switzerland burning the Swiss flag in 2019 demanding the removal of the cross from the flag.,False
 439,"Since a new immigration program was implemented, the number of Venezuelans trying to enter the U.S. illegally decreased “from about 1,100 per day to less than 250 per day on average.”",Conflicting
@@ -548,7 +548,7 @@ index,claim,verdict
 546,Answering call from ‘912250041117’ will hack phone,False
 547,A lightbulb manufactured in 1901 has been burning continuously ever since.,False
 548,"Says Bruce Poliquin ""voted to strip 117,000 Mainers of their insurance.""",Conflicting
-549,"Starting in 2011, ""you will be required to pay taxes"" on ""the value of whatever health insurance you are given by the company.""",Conflicting
+549,"Starting in 2011, ""you will be required to pay taxes"" on ""the value of whatever health insurance you are given by the company.""",True
 550,"A graph from the National Oceanic and Atmospheric Administration displaying land and ocean temperatures over the last eight years shows that the Earth has been cooling, not warming, proving that global warming from carbon emissions is a hoax.",False
 551,"""This translates to 325 MW installed every year under my administration. It also means that for every year, we installed 325 megawatts since 2013"".",False
 552,People in Germany saw this electoral map that shows Trump beating Biden with 410 electoral votes before Dominion’s servers were seized.,False
@@ -574,7 +574,7 @@ index,claim,verdict
 572,"""700 jobs (were) lost because Allen Boyd"" voted for the health care bill.",False
 573,"Twelve judges have thrown out legal challenges to the health care law because they rejected ""the notion that the health care law was unconstitutional.""",Conflicting
 574,Texas man admits kinapping 79 people to anally probe them while disguised as an alien,False
-575,"""We have a system now where in 40 states, the highest-paid public employee is the state university’s head football or basketball coach.""",True
+575,"""We have a system now where in 40 states, the highest-paid public employee is the state university’s head football or basketball coach.""",Conflicting
 576,Photos of medicines from the US which will be only given to selected people by the Indian government in the name of COVID-19 treatment to eliminate them,False
 577,"Tamil Nadu takes ten crore from temples to fund Ramzan rice donations to to 2,985 mosques",False
 578,"In 2019, more than 3 million households in our country benefited from free basic water services while more than 2 million households benefited from free basic electricity.""",True
@@ -586,7 +586,7 @@ index,claim,verdict
 584,"Says ""nearly 30,000"" federal employees in Oregon were furloughed during the government shutdown.",True
 585,A collage of two photos show two different streets — one full of trees and another without — of the same city that recorded different temperatures on the same day.,Conflicting
 586,"“The DA is making great strides compared to other metros in the country - as of February 2015, Nelson Mandela Bay had 50,000 outstanding title deeds”",True
-587,"Former U.S. President Donald Trump's administration agreed to an exchange that freed 5,000 Taliban prisoners.",True
+587,"Former U.S. President Donald Trump's administration agreed to an exchange that freed 5,000 Taliban prisoners.",Conflicting
 588,Mark Tully wrote an article criticising the Gandhi family in 2018.,False
 589,PM Modi has launched a Scholarship program for 10th and 12th class pass out students who have secured more than 75% of the marks,False
 590,Aspiring astronaut Alyssa Carson is selected for a one way mission to Mars,False
@@ -689,7 +689,7 @@ index,claim,verdict
 687,Democratic presidential candidate Bernie Sanders wants to tax people making $15 an hour – the minimum wage he is proposing – at 52 percent.,Conflicting
 688,"""70 percent of the income tax that the state collects happens to come from Westchester, Nassau, Suffolk and New York City""",True
 689,"""The Chicago Bears have had more starting quarterbacks in the last 10 years than the total number of tenured (UW) faculty fired during the last two decades.""",Conflicting
-690,"""It costs $10,000 a year to keep a child in school; it costs $30,000 a year to keep someone in prison.""",True
+690,"""It costs $10,000 a year to keep a child in school; it costs $30,000 a year to keep someone in prison.""",Conflicting
 691,Scunthorpe voted 68.68% to leave the EU.,False
 692,"Military Special Operations boarded Ever Given Ship, found weapons, and 1366 dead and 1245 alive",False
 693,A photo shows a police booking photo of U.S. Sen. Raphael Warnock following an arrest two decades ago.,True
@@ -853,7 +853,7 @@ index,claim,verdict
 851,"Photo shows ""two oceans meeting""",False
 852,NPR published an article that described pro-Trump supporters who decried the 2020 election results storming the U.S. Capitol hours before the riot took place.,False
 853,"Rana Ayyub in an interview with CNN said, “You cannot hate all Muslims for just two beheadings.”The statement was made in relation to the recent beheadings in France.",False
-854,"The U.S. Thanksgiving holiday originated in 1637, in an event announced by the governor of Massachusetts to celebrate the massacre of several hundred Native people from the Pequot tribe.",Conflicting
+854,"The U.S. Thanksgiving holiday originated in 1637, in an event announced by the governor of Massachusetts to celebrate the massacre of several hundred Native people from the Pequot tribe.",False
 855,Two and a half-year old victim of Aligarh murder case was raped and mutilated,False
 856,Sri Lankan political party JVP has arranged relief measures for those affected by the coronavirus in October 2020,False
 857,Johnny Carson caused a toilet paper shortage in 1973 after making a joke onThe Tonight Show.,True
@@ -918,7 +918,7 @@ index,claim,verdict
 916,Did Trump Say He Got ‘F–ked Out Of The 2020 Election’ At His Daughter’s Wedding?,False
 917,"The World Health Organization (WHO) proposed a ban on women of childbearing age drinking alcohol in its global action plan released on June 15, 2021.",False
 918,"""Barack Obama had 150 days in the U.S. Senate where he was able to vote quite often 'present.' """,True
-919,Each U.S. House member who voted to overhaul Social Security in 1983 was re-elected.,False
+919,Each U.S. House member who voted to overhaul Social Security in 1983 was re-elected.,Conflicting
 920,"A list shows over 14,000 dead people voted in Wayne County, Michigan.",False
 921,Edward Snowden claimed that Russia fixed the 2016 general election so Donald Trump would win.,False
 922,"Says an estimate that Texas will face an $18 billion budget gap is “a number that somebody just reached up in the air and grabbed.""",True
@@ -945,7 +945,7 @@ index,claim,verdict
 943,97% of sanitary towels in South Korea contain chemicals that cause cancer,Conflicting
 944,"Says America spends ""over 17 percent of its GDP on health care costs when our closest competitor nations are spending about 12.""",True
 945,Video shows cash is being distributed ahead of the 2022 Uttar Pradesh polls.,False
-946,"""Over the past five years the federal government has paid out $601 million in retirement and disability benefits to deceased former federal employees.""",True
+946,"""Over the past five years the federal government has paid out $601 million in retirement and disability benefits to deceased former federal employees.""",Conflicting
 947,"""The Supreme Court ruled that border agents can enter anyone’s home within a 100-mile radius of the border without a warrant for any reason and federal courts cannot do anything about it.""",False
 948,Trump: If you notice the mortality rate is down 85% the excess mortality rate is way down and much lower than almost any other country.,False
 949,"""Studies show at the minimum wage, you can’t rent a two-bedroom apartment anywhere in the United States...a modest, two-bedroom apartment.""",True
@@ -1030,10 +1030,10 @@ index,claim,verdict
 1028,"""Bank of America could create 878,300 jobs with benefits if they spent their 2010 bonuses on job creation.""",Conflicting
 1029,"Rick Scott took $200,000 from a family that leased land for drilling ""and now he is trying to hide from it.""",Conflicting
 1030,"Says 21,000 Wisconsin residents got jobs in 2011, but ""18,000 of them"" were in other states.",Conflicting
-1031,"""Go back to 2005 until now, we have quadrupled the number of Border Patrol agents.""",True
+1031,"""Go back to 2005 until now, we have quadrupled the number of Border Patrol agents.""",Conflicting
 1032,Video shows UP CM Yogi Adityanaths convoy being attacked by protesters in December 2021,False
 1033,"409,152 indictments for child pedophilia and trafficking offenses were coming to the surface in July, 2020.",False
-1034,"""Ten retired nuns were barred from voting in the 2008 Indiana Democratic primary.""",True
+1034,"""Ten retired nuns were barred from voting in the 2008 Indiana Democratic primary.""",Conflicting
 1035,"In the summer of 2021, U.S. Marines Commandant David Berger berated Defense Secretary Lloyd Austin over plans to implement mandatory COVID-19 vaccination for U.S. troops.",False
 1036,"“When I became mayor of the City of Richmond in 2004, the crime rate was at its highest. When I left in 2008, it was at its lowest.”",True
 1037,"With Medicare for All, ""study after study has shown that ... the average middle-class families will save $3,000 each and every year on their health care bills.""",Conflicting
@@ -1068,7 +1068,7 @@ index,claim,verdict
 1066,"Says Tammy Baldwin was told by a whistleblower about ""overmedicated veterans,"" she made ""deadly mistakes"" and ""three veterans died"" at the Tomah VA hospital.",False
 1067,"On March 6, 2023, a picture posted to Reddit authentically showing another Norfolk Southern train derailment in Ohio after the Feb. 3 derailment in East Palestine.",Conflicting
 1068,"Since the stimulus package was passed, ""Ohio’s lost over 100,000 more jobs.""",True
-1069,"When President AbrahamLincoln signed his Emancipation Proclamation, ""there were over 300,000 slaveholders who were fighting in the Union army.""",Conflicting
+1069,"When President AbrahamLincoln signed his Emancipation Proclamation, ""there were over 300,000 slaveholders who were fighting in the Union army.""",False
 1070,"""When a car is sent to the United States from China, there is a Tariff to be paid of 2 1/2%. When a car is sent to China from the United States, there is a Tariff to be paid of 25%.""",False
 1071,"Action by the Milwaukee County Board will ""provide the County Executive with the same level of security as the Governor and the Mayor of Milwaukee while saving taxpayers $300,000.""",Conflicting
 1072,"On financial reform, there is ""a million dollars being spent, per congressman, in lobbying expenses on this issue. (The) industry has four lobbyists per member of the House and Senate working on this.""",Conflicting
@@ -1087,7 +1087,7 @@ index,claim,verdict
 1085,Online video showed U.S. President Donald Trump visiting Maui in the aftermath of the August 2023 wildfires.,False
 1086,"“You don’t need masks, there is a cure [for COVID-19] ... It is called hydroxychloroquine, zinc, and Zithromax”",False
 1087,"By ending the Keystone XL Pipeline project, President Joe Biden “imperiled one of Donald Trump's most significant achievements, which was that we had achieved American energy independence.”",Conflicting
-1088,"""We've cut taxes 50 times and look what has happened to our revenues. They've grown.""",Conflicting
+1088,"""We've cut taxes 50 times and look what has happened to our revenues. They've grown.""",True
 1089,"Production of the flu shot caused the influenza virus to mutate into a more virulent strain, driving the deadly 2017-2018 flu season.",False
 1090,"A ""Welcome to Kansas City"" sign features an amusing, but unfortunate typo welcoming 25 million visitors ""anally,"" not ""annually.""",Conflicting
 1091,"In 2022, Mississippi state legislators publicly discussed using “pregnancy-sniffing dogs” at airports as a tactic to prevent women from leaving the state to obtain an abortion.",Conflicting
@@ -1174,7 +1174,7 @@ index,claim,verdict
 1172,The Indian cricket team is divided into two camps with one led by Virat Kohli and another led by Rohit Sharma.,False
 1173,Did 7 Children Die After Being Vaccinated For Coronavirus In Senegal?,False
 1174,"US battleground state Nevada has stopped counting votes in the presidential election until November 5, two days after polls closed",False
-1175,"""Over the past 35 years, Florida families have paid into the (National Flood Insurance Program) over $16 billion, four times more than the amount they have received in claim reimbursements.""",Conflicting
+1175,"""Over the past 35 years, Florida families have paid into the (National Flood Insurance Program) over $16 billion, four times more than the amount they have received in claim reimbursements.""",True
 1176,"Muslim population in India contributes to 98% rapes, 95% robberies, 100% terrorism, 300% population explosion, 800% use of government facilities, but only contribute 0.1% tax",False
 1177,A video authentically shows U.S. President Joe Biden tumbling down airplane stairs as he disembarked from Air Force One on a trip to Poland in February 2023.,False
 1178,"Says Wisconsin measures have ""prevented the death of at least 300 Wisconsinites, and perhaps as many as 1,400 lives.""",True
@@ -1280,7 +1280,7 @@ index,claim,verdict
 1277,Video compilation shows the five passengers aboard the Titan submersible moments before it imploded on its way to the Titanic wreckage,False
 1278,Image shows train abadoned in Sri Lanka's hillcountry in 1927,False
 1279,Says President Trump’s limousine driver did burnouts to entertain Daytona 500 spectators during a rain delay.,False
-1280,"""Prior to 1962, everybody prayed before school started,"" and ""the Bible was the principal textbook in all schools.""",True
+1280,"""Prior to 1962, everybody prayed before school started,"" and ""the Bible was the principal textbook in all schools.""",Conflicting
 1281,Photo shows a Hanuman idol was found at a 5 acre plot in Ayodhya,False
 1282,"In late June 2021, a statue of George Floyd in New York City was vandalized with a label representing a white nationalist group.",False
 1283,Image of a dead mother being carried by her son and husband on a bike due to unavailability of an ambulance amid India’s COVID-19 related Oxygen crisis,False
@@ -1413,7 +1413,7 @@ index,claim,verdict
 1410,Says the NAACP endorsed Donald Trump in the 2020 election.,False
 1411,Azam Khan calls Lord Krishna and Ram his ideals after he got out of jail after 27 months.,False
 1412,"Photo shows farmer’s demonstration in the Netherlands in 2019, not related to COVID-19 measures",Conflicting
-1413,Visuals of students sleeping under open sky overnight to attempt the UPTET examination which was cancelled on 28 November 2021 following a paper leak,True
+1413,Visuals of students sleeping under open sky overnight to attempt the UPTET examination which was cancelled on 28 November 2021 following a paper leak,False
 1414,Mi-17 V5 helicopter carrying India’s CDS was shot down by Tamil Nadu Liberation Army,False
 1415,Australia forces everyone to get at least 1 dose before Christmas in 2021?,False
 1416,"Says Texas has ""11 different felonies you can commit with an oyster.""",Conflicting
@@ -1445,7 +1445,7 @@ index,claim,verdict
 1442,"UK has not advised citizens not to travel to France as of July 6, 2023",False
 1443,"“This week liberal Bill White faced an ethics complaint about more than $83,000 he failed to report to the state Ethics Commission.”",Conflicting
 1444,"""By rubber-stamping the Bayer-Monsanto merger, the Justice Department is handing control over one quarter of the world's seeds and pesticides market to one ginormous agribusiness.""",True
-1445,"Says ""we had to cut 13 billion dollars in state spending over two years.""",True
+1445,"Says ""we had to cut 13 billion dollars in state spending over two years.""",Conflicting
 1446,"Says drinking a ""6-ounce glass of tonic water each night before bed"" will help alleviate restless legs syndrome.",False
 1447,"When it comes to how many of the 35 different federal welfare benefits each state can offer, ""the average in the country is about 12 to 14. Why are we giving every one?""",Conflicting
 1448,"Eliminating ""Obamacare"" ... ""saves $95 billion a year.""",Conflicting
@@ -1579,7 +1579,7 @@ index,claim,verdict
 1576,"""Obamacare … means that for up to 20 million Americans, they will lose the insurance they currently have, the insurance that they like and they want to keep.""",Conflicting
 1577,Microsoft co-founder Bill Gates wrote an article for The Sovereign Independent in 2011 called “Depopulation by Forced Vaccination: The Zero Carbon Solution!”,False
 1578,"Video shows California election workers ""cheating"" by collecting ballots from drop box on Nov. 4.",False
-1579,"“[Funding] to the clothing and textile competitiveness programme… will support 35,500 existing jobs.”",True
+1579,"“[Funding] to the clothing and textile competitiveness programme… will support 35,500 existing jobs.”",Conflicting
 1580,"McDonald's lost its case after years of trying to conceal that its burgers are 100% beef, as only 15% is beef and the remaining 85% is not.",False
 1581,"Governing magazine has ""estimated that in the states that don’t expand Medicaid, a minimum, they said of 40 percent of rural hospitals will close in those states...""",Conflicting
 1582,The family of Kyle Rittenhouse has filed a $60 million defamation lawsuit against “The View” stars Joy Behar and Whoopi Goldberg.,False
@@ -1610,7 +1610,7 @@ index,claim,verdict
 1607,"Says ""a pack-a-day smoker who quits because of the tax increase will save about $1,650 a year.""",True
 1608,“Lagos has an estimated 21 million inhabitants.”,True
 1609,"A Texas law requires every high school to have a voter registrar ""and part of their responsibility is to make sure that when children become 18 and become eligible to vote, that they vote.""",Conflicting
-1610,"Because of a local version of Amendment 4, ""the taxpayers of St. Pete Beach have had to pay hundreds of thousands in legal bills.""",True
+1610,"Because of a local version of Amendment 4, ""the taxpayers of St. Pete Beach have had to pay hundreds of thousands in legal bills.""",Conflicting
 1611,The New York Times' published a report about AAP's Gujarat rally making a world record on gathering nearly 25 crore people.,False
 1612,"Says Jon Corzine ""gave away 14 percent raises over 4 years and he stood on the front steps of the Capitol at a public-sector union rally and said, 'I will fight to get you a great contract.’""",Conflicting
 1613,Gas stations prices showing $9.99 per gallon may mean station is out of gas,False
@@ -1764,7 +1764,7 @@ index,claim,verdict
 1761,A photograph shows two Siberian tigers stalking a firefighter in the Washington Cascades.,Conflicting
 1762,A photograph shows two trees twisted together into a knot shape.,False
 1763,Government figures do not show that 1 in 35 who get the COVID-19 vaccine will die or suffer serious adverse events,False
-1764,"NASA shared a 26-second video featuring audio recorded on the surface of Mars by the space agency's Perseverance Rover on Feb. 19, 2021.",False
+1764,"NASA shared a 26-second video featuring audio recorded on the surface of Mars by the space agency's Perseverance Rover on Feb. 19, 2021.",Conflicting
 1765,"""The mines are starting to open up, having a big opening in two weeks, Pennsylvania, Ohio, West Virginia, so many places. A big opening of a brand, new mine. It's unheard of.""",True
 1766,Photo shows woman giving her bangles to police after Pakistan blast in 2023,False
 1767,"""There's never been a (U.S. Supreme Court) vacancy in the last, I think, 30 years, lasting longer than 237 days.""",True
@@ -1817,7 +1817,7 @@ index,claim,verdict
 1814,U.S. actor Tom Cruise was seen at San Diego Comic-Con 2019 driving around in a Ferrari.,False
 1815,A video shows a trailer for a new Harry Potter movie that is set for release in 2020.,False
 1816,An Illinois couple who received five vote-by-mail applications can vote five times.,False
-1817,“Code red emergency - poison released in the air” affecting 127 million people.,Conflicting
+1817,“Code red emergency - poison released in the air” affecting 127 million people.,False
 1818,"A photograph shows an electric car charging at a diesel generator, which uses 36 gallons to provide a 200-mile charge.",False
 1819,Did Rand Paul Tweet He Had Evidence COVID-19 Vaccines Kill People?,False
 1820,"The government spends £17 million a year subsidising food in parliament, equivalent to £30,000 per MP.",Conflicting
@@ -1894,7 +1894,7 @@ index,claim,verdict
 1891,“Mike Lee advised Trump's legal challenges to overturn our election” and “was one of only two senators who was in on the scheme.”,False
 1892,"The HIV virus has been ""detected in Walmart bananas after 10 year old boy contracts the virus.""",False
 1893,Indonesia's president broke law by staying in post while running re-election 2019,False
-1894,"Mitch McConnell said he want to make Obama a one-term president when ""America was in a financial free-fall, there was crisis all over this country""",False
+1894,"Mitch McConnell said he want to make Obama a one-term president when ""America was in a financial free-fall, there was crisis all over this country""",Conflicting
 1895,"Video footage shows Alaska during a July 2023 earthquake, tsunami warning",False
 1896,Goon named Javedi Ali beat two Hindu friends in Ghaziabad,False
 1897,"""American middle schools caught forcing students to do Muslim prayers 5 times a day.""",False
@@ -2105,7 +2105,7 @@ index,claim,verdict
 2102,A 2022 video shows “Ukrainian and Russian soldiers face to face.”,False
 2103,"Pre-print study that claimed 1 in 1,000 risk of myocarditis following COVID-19 vaccine was withdrawn due to miscalculation",False
 2104,Drilling into the shell of an iPhone 7 will reveal the device's missing headphone jack.,False
-2105,"Says Republican Dan Bishop was ""down by 17"" points in NC congressional race and then won ""by a lot.""",True
+2105,"Says Republican Dan Bishop was ""down by 17"" points in NC congressional race and then won ""by a lot.""",Conflicting
 2106,"Simulation with fictional virus shows ‘“what they're preparing for us"" in 2025.",False
 2107,"""Over 200 years ago, the United States had declared war on Islam, and Thomas Jefferson led the charge!""",False
 2108,Facebook users are being asked to help find a missing five-year-old girl.,False
@@ -2143,7 +2143,7 @@ index,claim,verdict
 2140,"""Productivity has risen 18 percent ...yet wages have stayed flat... There are 5-million more people in poverty here in our country than there were in 2000.""",Conflicting
 2141,A photograph shows President Obama posing next to a 69 or 420 mile marker.,False
 2142,"Eighty-five percent of Floridians who will benefit from expanding Medicaid are ""single, childless adults.""",Conflicting
-2143,"We have an average of 400,000 cases being filed in our courts every year",Conflicting
+2143,"We have an average of 400,000 cases being filed in our courts every year",True
 2144,“It feels amazing” that unvaccinated people are “4.5 times LESS LIKELY to catch omicron” than people who are fully vaccinated and boosted.,False
 2145,"Rashtriya Sikhshit Berojgar Yojna launched to pay Rs 50,000 to educated unemployed citizens.",False
 2146,"Since Gina Raimondo took office, investment fees on the state's pension portfolio ""have gone up from about $12 million annually to about $50 million.""",Conflicting
@@ -2253,7 +2253,7 @@ index,claim,verdict
 2250,"""Sherrod Brown and his special interest allies in Washington are plotting to spend over $13 million"" to defeat Josh Mandel.",Conflicting
 2251,"Did 600 Armed Individuals Turn Away Busloads Of Protesters Arriving In Ada, Oklahoma?",False
 2252,20 percent of women killed in Intimate Partner Homicides (IPH) who had restraining orders were killed within two days of obtaining it.,True
-2253,"“This translates to 325 MW installed every year under my administration. It also means that for every year, we installed 325 megawatts since 2013”. ",True
+2253,"“This translates to 325 MW installed every year under my administration. It also means that for every year, we installed 325 megawatts since 2013”. ",Conflicting
 2254,"Says 1,000 people failed gun background checks in Wisconsin in 2018, but ""almost none of them were prosecuted for trying to do a background check and illegally buy a weapon.""",Conflicting
 2255,Sri Lanka has raised minimum age to obtain motorcycle license to 25 years old in December 2020,False
 2256,"As of July 2023, health professionals were urged to call vaginas ""bonus holes"" to avoid offending trans or non-binary patients.",True
@@ -2346,7 +2346,7 @@ index,claim,verdict
 2343,"Hillary Clinton and/or members of her 2008 presidential campaign started the ""birther"" movement questioning whether Barack Obama was born in the U.S.",Conflicting
 2344,Tim Ryan said “I do love” Nancy Pelosi and votes with Joe Biden and Pelosi 100%.,False
 2345,Three animal rights activists went missing after protesting the use of leather at a motorcycle gang rally.,False
-2346,"""We have provided about 3.7 million subsidised housing opportunities and thereby giving a home to about 12.5 million South Africans!""",False
+2346,"""We have provided about 3.7 million subsidised housing opportunities and thereby giving a home to about 12.5 million South Africans!""",Conflicting
 2347,"Says President Donald Trump implemented “a travel ban that just didn't work, 400,000 people got in from those countries that were subject to the restrictions.”",Conflicting
 2348,"The “Franklin scandal” broke in 1989 “when hundreds of children were apparently flown around the US to be abused by high ranking ‘Establishment’ members.""",False
 2349,"“In April 1997, there was a ‘gas out’ conducted nationwide in protest of gas prices. Gasoline prices dropped 30 cents a gallon overnight.”",True
@@ -2407,7 +2407,7 @@ index,claim,verdict
 2404,"Says""76 percent of all voters in the United States say they want Johnson-Weld, by name, in the presidential debates.""",False
 2405,Video shows Priyanka Gandhi Vadras security personnel threatens a Journalist when she was asked questions on Article 370,False
 2406,No member of the International Criminal Court (ICC) has asserted the 2016 arbitral award on the South China Sea dispute that invalidated China's expansive claims in the maritime area.,False
-2407,Earth hasn’t warmed since the mid-1980s and has only warmed by 0.7C since the 1850s.,False
+2407,Earth hasn’t warmed since the mid-1980s and has only warmed by 0.7C since the 1850s.,Conflicting
 2408,"""The economy added more jobs during four years under Obama than it did in the entire eight years under George W. Bush.""",Conflicting
 2409,Image shows a poster of 1963 Italian film called The Omicron Variant.,False
 2410,"“Arizona audit” shows 86,391 voters “don’t appear to exist.”",False
@@ -2524,7 +2524,7 @@ index,claim,verdict
 2521,"""Nigeria ranked between 12th and 13th across the globe and used to be among the top three African countries with impunity for crimes against journalists only after Somalia and South Sudan.""",Conflicting
 2522,BJP MP Alphons Kannanthanam violated the Covid-19 protocol by sending his mother's dead body to Kerala for the funeral without revealing she died of Covid-19.,False
 2523,"""We cut business taxes so today 70 percent of our businesses don't pay a business tax.""",True
-2524,The photo does not show Buddhist monk-shaped cloud in Taiwan during Covid-19 crisis in 2021.,False
+2524,The photo does not show Buddhist monk-shaped cloud in Taiwan during Covid-19 crisis in 2021.,Conflicting
 2525,Indonesia's GeNose machine has accuracy of 99.9 percent to detect Covid-19 and the results can be obtained in 10 seconds,False
 2526,Plasma from newly recovered patients from Covid -19 can treat others infected by Covid-19.,False
 2527,"""A day AFTER the election, Biden receives a dump of 143,379 votes at 3:42AM (in Wisconsin), when they learned he was losing badly. This is unbelievable!""",False
@@ -2605,7 +2605,7 @@ index,claim,verdict
 2602,"Photos show the site of the Manipur ambush by militants that killed Colonel Viplav Tripathi, his family, and four other soldiers.",False
 2603,"""Russ Feingold got a memo in 2009 that outlined veteran harm"" at a Wisconsin VA facility ""and nothing was done.""",True
 2604,"On HealthCare.Gov, Texan Mark Sullivan ""found a good"" health insurance ""plan that includes dental, for less than $80 a month.""",True
-2605,"""Eighty-five percent of the states in the United States that had electrocution have now abolished it.""",True
+2605,"""Eighty-five percent of the states in the United States that had electrocution have now abolished it.""",Conflicting
 2606,Head of Pakistan’s Islamic political party (Jamaat-e-Islami) wrote a letter urging party members to marry four women and forego contraceptives in order to increase the party’s following.,False
 2607,"""Black Americans still earn less than 73 percent of what white men make.""",True
 2608,"""Republicans would give seniors a (Medicare) voucher that limits what's covered, costing seniors as much as $6,400 more a year.""",True
@@ -2614,7 +2614,7 @@ index,claim,verdict
 2611,A bear died after consuming more than 70 pounds of cocaine that had been dumped in a forest during a botched drug smuggling attempt.,Conflicting
 2612,"In September 2020, Roger Stone said U.S. President Donald Trump should, if he loses the November election, declare martial law.",False
 2613,"While speaking on the Senate floor on Jan. 22, 2021, Senate Majority Leader Chuck Schumer (D-NY) accidentally said “erection” instead of “insurrection.”",True
-2614,A prankster changed the name of Trump Tower to Dump Tower in Google Maps briefly on 26 November 2016.,True
+2614,A prankster changed the name of Trump Tower to Dump Tower in Google Maps briefly on 26 November 2016.,False
 2615,172 Bollywood celebrities received Rs 50000 monthly till 2017 from the UP government for giving Akhilesh government a positive coverage on media and social media,False
 2616,"“23,344 mail-in ballots came from people who no longer lived at that address. … … 284,412 ballot images were, quote, corrupt; they quoted ‘corrupt or missing.' Oh, but I only lost by a little more than 10,000 votes.”",False
 2617,CBN interview on U.S. delegation denied visas to India predates 2023 Manipur violence,False
@@ -2678,7 +2678,7 @@ index,claim,verdict
 2675,Three Hindu persons were arrested by the UP police for reciting Namaz inside the Lulu Mall,False
 2676,Has NASA ‘Just Hired’ 24 Theologians To Study How Humans Would React To Alien Life?,Conflicting
 2677,"After its theatrical release and initial home video run, Disney deleted a scene from ""The Santa Clause"" movie that mentioned the phone number 1-800-SPANK-ME.",True
-2678,"Says Biden supports a school choice ban that would impact 74,000 Wisconsin students.",True
+2678,"Says Biden supports a school choice ban that would impact 74,000 Wisconsin students.",Conflicting
 2679,Hyderabad Police seized Rs 8 crore cash withdrawn from BJP’s bank account.,False
 2680,"Says a 2007 immigration bill “was opposed by (the League of United Latin American Citizens), the largest Latino organization in America. The Southern Poverty Law Center called its guest-worker programs akin to slavery. … And you know who voted with me on that one, Joe? Barack Obama.”",Conflicting
 2681,“BLM Activist kills three people in a Louisville bar wearing a Breonna Taylor tee shirt last Friday.”,False
@@ -2748,10 +2748,10 @@ index,claim,verdict
 2745,The Prime Minister may not have had Covid-19 and when he was admitted to hospital staff were asked to sign the Official Secrets Act and two who refused were dismissed.,False
 2746,A quorum-breaking Texas Democrat said in 2007 that mail-in ballot fraud “is the greatest source of voter fraud in this state.”,False
 2747,"Telling Siri to ""charge my phone to 100 percent"" will cause the virtual assistant to surreptitiously dial 911 or summon emergency services.",True
-2748,You Will Not Be Fined $800 For Releasing Balloons In Michigan As of April 2023.,False
+2748,You Will Not Be Fined $800 For Releasing Balloons In Michigan As of April 2023.,Conflicting
 2749,India will go on a WHO-declared lockdown from April 15 to June 15,False
 2750,Ignore photoshopped graphic – Kenyan lawmaker Wangui Ngirici not dropping out of 2022 Kirinyaga governor race,False
-2751,"No, former president Obasanjo did not stop a million Chadians from voting for Nigeria's governing party",Conflicting
+2751,"No, former president Obasanjo did not stop a million Chadians from voting for Nigeria's governing party",False
 2752,Wearing a mask can prevent people from getting infected by COVID-19 since corona virus is large in size with a diameter of 400-500 microns,False
 2753,A 2017 law passed in Texas requires would-be government contractors to sign an oath promising they will not boycott Israel.,True
 2754,The circular shows the 2022 schedule for mobilising Batch A stream I of the National Youth Service Corps.,False
@@ -2810,7 +2810,7 @@ index,claim,verdict
 2807,Prayagraj mosque razed for hoisting Pakistani flag,False
 2808,Video showing Italian neo-fascist group tearing down EU flag is from 2013,False
 2809,This photo shows vegetable shops vandalized during Indian farmers protest in December 2020.,False
-2810,Says fewer than 30 percent of Texas college students graduate in four years and only 58 percent graduate within six years.,True
+2810,Says fewer than 30 percent of Texas college students graduate in four years and only 58 percent graduate within six years.,Conflicting
 2811,Ignore 2017 video repackaged as Kenyan president Kenyatta's reaction to contested 2022 election,False
 2812,"2,500 dead people have registered votes in Detroit during the 2020 U.S. Presidential elections.",False
 2813,"Ukrainian church fire from 2021 likely started by electrical fault, according to priest",False
@@ -2838,7 +2838,7 @@ index,claim,verdict
 2835,"""When LBJ started#WarOnPoverty, 14% of Americans lived in poverty. 50 yrs later, 14% still do. There's a #BetterWay.""",True
 2836,"""For the first time in 35 years, we have more businesses closing than starting.""",Conflicting
 2837,"Postimplies Pennsylvania erred sending ballotsto‘255,000 unverified’ voters for the midterm elections",False
-2838,"""When you have 8,000 veterans a year committing suicide, then you have a serious problem.""",Conflicting
+2838,"""When you have 8,000 veterans a year committing suicide, then you have a serious problem.""",True
 2839,"A picture showing people unwell on the streets of India was taken during a gas leak in 2020, not during the Covid-19 pandemic in 2021. This suggests that casualties from the current wave of Covid-19 in India are being exaggerated, and that Covid-19 is a conspiracy.",False
 2840,"A New York City man made a million dollars selling altered Chuck E. Cheese tokens as ""Bitcoins"".",False
 2841,"An image shows Muslims queueing to get into a mosque, standing closer than two metres apart, after the lockdown was announced.",False
@@ -2874,10 +2874,10 @@ index,claim,verdict
 2871,Oxford study shows that vaccinated Covid-19 patients carry a 251 times higher viral load than unvaccinated patients,False
 2872,Visuals in the viral video show Yogi Adityanath praising Gadar 2. Gadar 2 received tax exemption from the government of India,False
 2873,"A Dec. 4, 2021, rally in Washington D.C. was staged or faked by federal agents or actors, rather than a real white nationalist group called Patriot Front.",False
-2874,Feinstein Claimed That As Many As 1.2 Million Women Died From Illegal Abortions Before Roe v. Wade,Conflicting
+2874,Feinstein Claimed That As Many As 1.2 Million Women Died From Illegal Abortions Before Roe v. Wade,False
 2875,"“I look at the 20,000 jobs that have left America because of the irresponsible medical-device tax""",Conflicting
 2876,Image shows 21-year old Pratap who was offered a job at the DRDO by PM Modi.,False
-2877,“[The] National Student Financial Aid Scheme (NSFAS) increased from R2.4 billion in 2008 to R9.5 billion in 2014.”,True
+2877,“[The] National Student Financial Aid Scheme (NSFAS) increased from R2.4 billion in 2008 to R9.5 billion in 2014.”,Conflicting
 2878,"In a July 2018 audio recording, first lady Melania Trump can be heard saying: ""Who gives a fuck about Christmas stuff and decoration?""",True
 2879,"""Last year, ExxonMobil made $19 billion in profit. Guess what. They paid zero in taxes. They got a $156 million refund from the IRS.""",True
 2880,Old woman on left is the kid printed on Parle-G packet,False
@@ -2928,7 +2928,7 @@ index,claim,verdict
 2925,"It's entirely possible that the Democratic nominee, [Hillary Clinton], earned more money giving a single speech on Wall Street than I made the six years that I was there back in the 1980s… In fact, it’s quite likely.",Conflicting
 2926,"In November 2020, a text message was circulated to Americans that urged recipients to click a nefarious link in order to receive a second $1,200 COVID-19 relief stimulus check.",False
 2927,Video shows two women getting arrested at an airport for their involvement in the U.S. Capitol riots,False
-2928,"On June 16, 2021, U.S. President Joe Biden mistakenly referred to Russian President Vladimir Putin as ""President Trump,"" and then quickly corrected himself.",True
+2928,"On June 16, 2021, U.S. President Joe Biden mistakenly referred to Russian President Vladimir Putin as ""President Trump,"" and then quickly corrected himself.",False
 2929,"The Dodd-Frank financial-reform law’s hundreds of new rules will force small banks and credit unions to burn up ""an estimated 2,260,631 labor hours just for compliance.""",Conflicting
 2930,"The United States has ""10,000 IRS agents making sure that you don't take an improper charity deduction,"" but to fight terrorism, it has ""less than two dozen people focusing on countering violent extremism at home.""",True
 2931,"Government officials, law enforcement, billionaires, or antifa groups nefariously placed pallets of bricks at protest sites in U.S. cities to stoke violence during June 2020 demonstrations against police brutality.",False
@@ -3009,7 +3009,7 @@ index,claim,verdict
 3006,"For every forwarded copy of an e-mail received, the American Cancer Society will donate three cents to cancer research.",True
 3007,A transcript reproduces '60 Minutes' commentator Andy Rooney's explaining his political views.,False
 3008,"Some 8.1 million of the estimated 11 million to 12 million people ""in this country illegally are working.""",True
-3009,The daughter of U.S. Senator Chuck Schumer recently spoken out about her father's supposed affair with one of her high school classmates.,True
+3009,The daughter of U.S. Senator Chuck Schumer recently spoken out about her father's supposed affair with one of her high school classmates.,Conflicting
 3010,100 dollar note had Ambedkar's photo printed on it,False
 3011,"""Donna Shalala left me with 12 million doses"" of smallpox vaccine and ""I created enough"" to vaccinate ""every man, woman and child against smallpox in America.""",False
 3012,"Based on the August 2012 national jobs numbers, ""for every person who got a job, nearly four people stopped looking for a job.""",Conflicting
