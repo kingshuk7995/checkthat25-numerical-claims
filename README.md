@@ -264,4 +264,10 @@ Note: `--stage train` and the Qwen trainers use no numeric "Facts:" prefix by de
 
 ## 6. Team
 
-TO BE ADDED
+| Name | Roll No. | Contribution |
+| --- | --- | --- |
+| Kingshuk Patra | 24AI10031 | Architected the end-to-end pipeline (`src/run_pipeline.py`, `src/data.py`, `src/config.py`), built the two-stage BM25 + hybrid dense/sub-question RRF + BGE cross-encoder retrieval system (`src/retrieval.py`), implemented and trained the RoBERTa cross-encoder and Multiple-Instance Learning (MIL) verifiers along with numeric-facts and logit-adjusted loss ablations (`src/train_verifier.py`, `src/train_mil.py`), and led the nested-CV ensemble selection (`src/select_final.py`, `src/ensemble.py`). |
+| Shubhajeet Das | 24AI10013 | Engineered the numeric, unit-aware, temporal, IR, and DeBERTa-v3-large NLI features and trained the TF-IDF + LightGBM baseline (`src/numeric.py`, `src/features.py`, `src/nli_features.py`, `src/train_baseline.py`). |
+| Kothagundla Reshmitha | 24AI10033 | Implemented the QLoRA, soft-prompt, and zero-/few-shot Qwen LLM verifiers (`src/train_qlora.py`, `src/train_soft_prompt.py`, `src/eval_qwen_zeroshot.py`). |
+| Aditya Mondal | 24AI10016 | Built per-model temperature calibration, Macro-F1 post-processing/prior matching, and offline retrieval evaluation metrics (`src/calibrate.py`, `src/postprocess.py`, `src/eval_retrieval.py`). |
+| Algubelli Sreeja | 24AI10010 | Developed the paired-bootstrap confidence interval harness, taxonomy/retrieval error analysis, data/reproducibility scripts, and unit test suite (`src/bootstrap.py`, `src/error_analysis.py`, `scripts/fetch_data.py`, `scripts/reproduce.sh`, `tests/`). |
