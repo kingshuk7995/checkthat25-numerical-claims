@@ -264,7 +264,4 @@ Note: `--stage train` and the Qwen trainers use no numeric "Facts:" prefix by de
 
 ## 6. Team
 
-| Name | Roll number | Contribution |
-| :--- | :--- | :--- |
-| _TODO: name_ | _TODO_ | _TODO: one line_ |
-| _TODO: name_ | _TODO_ | _TODO: one line_ |
+TO BE ADDED
